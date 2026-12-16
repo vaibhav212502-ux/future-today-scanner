@@ -8,14 +8,7 @@ import plotly.graph_objects as go
 from datetime import datetime, timedelta, time
 from concurrent.futures import ThreadPoolExecutor
 
-st.set_page_config(page_title="F&O Futures Time-of-Day RVOL Scanner", layout="wide")
-
-st.markdown("""
-<style>
-[data-testid="stAppViewContainer"] * { opacity: 1 !important; transition: none !important; }
-[data-testid="stStatusWidget"] { visibility: hidden !important; }
-</style>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title="F&O Futures RVOL Scanner", layout="wide")
 
 APP_PASSWORD = "trading2026"
 
@@ -117,14 +110,17 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
         try:
             url1 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
             r1 = requests.get(url1, headers=headers, timeout=10).json()
-            candles.extend(r1.get("data", dict()).get("candles", list()))
+            c1 = r1.get("data", dict()).get("candles", list())
+            if c1:
+                candles.extend(c1)
             if next_key and len(candles) < 5000:
                 url2 = f"{base_api}/historical-candle/{next_key}/1minute/{end_date}/{start_date}"
                 r2 = requests.get(url2, headers=headers, timeout=10).json()
-                candles.extend(r2.get("data", dict()).get("candles", list()))
+                c2 = r2.get("data", dict()).get("candles", list())
+                if c2:
+                    candles.extend(c2)
         except Exception:
             pass
-
         if candles:
             df_h = pd.DataFrame(candles, columns=["dt", "o", "h", "l", "c", "vol", "oi"])
             df_h["dt"] = pd.to_datetime(df_h["dt"])
@@ -154,3 +150,7 @@ def fetch_market_data(mode_selected, token):
             pct_chg = round(np.random.uniform(-3.5, 4.5), 2)
             rvol = round(np.random.uniform(0.6, 5.2), 2)
             oi_chg = round(np.random.uniform(-6.0, 14.5), 2)
+            net_rvol = round(pct_chg * rvol, 2)
+            oi_action = get_oi_interpretation(pct_chg, oi_chg)
+            rows.append({
+                "Stock": sym,
