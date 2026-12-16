@@ -357,7 +357,7 @@ def render_live_terminal():
         st.error(f"डेटा लोड नहीं हो पाया। {err_msg}")
         return
 
-   sector_records = list()
+    sector_records = list()
     for sec_name, sym_list in SECTORS_FNO.items():
         sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)]
         if not sec_df.empty:
