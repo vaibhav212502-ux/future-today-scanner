@@ -139,7 +139,7 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
             if df_res is not None:
                 hist_dict[sym] = df_res
     return hist_dict
-    @st.cache_data(ttl=15)
+@st.cache_data(ttl=15)
 def fetch_market_data(mode_selected, token):
     all_symbols = sorted(list(set(sym for syms in SECTORS_FNO.values() for sym in syms)))
     if mode_selected == "Demo Mode (टेस्टिंग के लिए)" or not token:
