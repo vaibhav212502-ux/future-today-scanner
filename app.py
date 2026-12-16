@@ -26,7 +26,35 @@ if not st.session_state.authenticated:
             st.error("ग़लत पासवर्ड! कृपया सही पासवर्ड डालें।")
     st.stop()
 
-SECTORS_FNO = {
+import io
+
+NSE_INDEX_EXACT = {
+    "AUTO": ["ind_niftyautolist.csv"],
+    "PVT BANK": ["ind_nifty_privatebanklist.csv"],
+    "FINNIFTY": ["ind_niftyfinancelist.csv"],
+    "REALTY": ["ind_niftyrealtylist.csv"],
+    "BANKNIFTY": ["ind_niftybanklist.csv"],
+    "CONSUMPTION": ["ind_niftyconsumptionlist.csv"],
+    "NIFTY": ["ind_nifty50list.csv"],
+    "INFRA": ["ind_niftyinfralist.csv"],
+    "PSU BANK": ["ind_niftypsubanklist.csv"],
+    "OIL & GAS": ["ind_niftyoilgaslist.csv"],
+    "MIDCAP": ["ind_niftymidcapselectlist.csv"],
+    "SERVICES": ["ind_niftyservicelist.csv"],
+    "CAPITAL MRKT": list(),
+    "FMCG": ["ind_niftyfmcglist.csv"],
+    "COMMODITIES": ["ind_niftycommoditieslist.csv"],
+    "HEALTHCARE": ["ind_niftyhealthcarelist.csv"],
+    "DEFENCE": list(),
+    "CONSR DURBL": ["ind_niftyconsumerdurableslist.csv"],
+    "ENERGY": ["ind_niftyenergylist.csv"],
+    "PHARMA": ["ind_niftypharmalist.csv"],
+    "CHEMICALS": list(),
+    "METAL": ["ind_niftymetallist.csv"],
+    "IT": ["ind_niftyitlist.csv"]
+}
+
+FALLBACK_SECTORS = {
     "AUTO": ["M&M", "MARUTI", "BAJAJ-AUTO", "TATAMOTORS", "EICHERMOT", "TVSMOTOR", "HEROMOTOCO", "ASHOKLEY", "BHARATFORG", "MOTHERSON", "BALKRISIND", "MRF", "BOSCHLTD", "EXIDEIND", "TIINDIA"],
     "PVT BANK": ["HDFCBANK", "ICICIBANK", "AXISBANK", "KOTAKBANK", "INDUSINDBK", "FEDERALBNK", "IDFCFIRSTB", "BANDHANBNK", "RBLBANK", "CUB"],
     "FINNIFTY": ["HDFCBANK", "ICICIBANK", "SBIN", "KOTAKBANK", "AXISBANK", "BAJFINANCE", "BAJAJFINSV", "JIOFIN", "SHRIRAMFIN", "CHOLAFIN", "SBILIFE", "HDFCLIFE", "ICICIPRULI", "ICICIGI", "SBICARD", "MUTHOOTFIN", "PFC", "RECLTD", "LICHSGFIN", "HDFCAMC"],
@@ -51,6 +79,50 @@ SECTORS_FNO = {
     "METAL": ["JSWSTEEL", "TATASTEEL", "HINDALCO", "VEDL", "JINDALSTEL", "ADANIENT", "NMDC", "NATIONALUM", "SAIL", "HINDZINC", "APLAPOLLO", "WELCORP"],
     "IT": ["TCS", "INFY", "HCLTECH", "WIPRO", "TECHM", "LTIM", "PERSISTENT", "COFORGE", "MPHASIS", "OFSS", "KPITTECH", "TATAELXSI", "CYIENT"]
 }
+
+@st.cache_data(ttl=86400)
+def load_exact_fno_sectors():
+    # पहले Upstox से आज के शुद्ध F&O स्टॉक्स की लिस्ट निकालें (ठीक पुराने कोड वाली कंडीशन)
+    inst_url = "https://assets." + "upstox" + ".com/market-quote/instruments/exchange/NSE.json.gz"
+    fno_symbols = set()
+    try:
+        res = requests.get(inst_url, timeout=20)
+        data = json.loads(gzip.decompress(res.content))
+        df = pd.DataFrame(data)
+        fo_df = df[df['segment'] == 'NSE_FO']
+        col_name = 'asset_symbol' if 'asset_symbol' in fo_df.columns else 'underlying_symbol'
+        fno_symbols = set(fo_df[col_name].dropna().astype(str).str.strip().unique())
+    except Exception:
+        pass
+
+    csv_base = "https://www." + "niftyindices" + ".com/IndexConstituent/"
+    hdrs = {"User-Agent": "Mozilla/5.0"}
+
+    def fetch_one_sector(item):
+        sec, csv_list = item
+        syms = list()
+        for csv_name in csv_list:
+            try:
+                r = requests.get(csv_base + csv_name, headers=hdrs, timeout=4)
+                if r.status_code == 200 and "Symbol" in r.text:
+                    df_idx = pd.read_csv(io.StringIO(r.text))
+                    syms = [str(x).strip() for x in df_idx["Symbol"].dropna().tolist() if str(x).strip() != ""]
+                    if syms:
+                        break
+            except Exception:
+                pass
+        raw_list = syms if syms else FALLBACK_SECTORS.get(sec, list())
+        # केवल शुद्ध F&O स्टॉक्स को ही छांटें
+        clean_list = [s for s in raw_list if s in fno_symbols] if fno_symbols else raw_list
+        return sec, clean_list
+
+    result = dict()
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        for sec, clean_syms in ex.map(fetch_one_sector, NSE_INDEX_EXACT.items()):
+            result[sec] = clean_syms
+    return result
+
+SECTORS_FNO = load_exact_fno_sectors()
 
 def get_oi_interpretation(pct_chg, oi_chg_pct):
     if pct_chg > 0 and oi_chg_pct > 0:
