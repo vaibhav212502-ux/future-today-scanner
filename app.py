@@ -357,7 +357,49 @@ def render_live_terminal():
         st.error(f"डेटा लोड नहीं हो पाया। {err_msg}")
         return
 
-    sector_records = list()
+   sector_records = list()
     for sec_name, sym_list in SECTORS_FNO.items():
         sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)]
         if not sec_df.empty:
+            avg_net_rvol = round(sec_df["Net RVOL"].mean(), 2)
+            up_count = int((sec_df["% Change"] > 0).sum())
+            down_count = int((sec_df["% Change"] < 0).sum())
+            sector_records.append({"Sector": sec_name, "Avg Net RVOL": avg_net_rvol, "Up": up_count, "Down": down_count, "Total F&O": len(sec_df)})
+
+    df_sectors = pd.DataFrame(sector_records).sort_values(by="Avg Net RVOL", ascending=False).reset_index(drop=True)
+    colors = ["#00C853" if val >= 0 else "#FF1744" for val in df_sectors["Avg Net RVOL"]]
+
+    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    status_dot = "🟢" if (not is_demo and 9 <= ist_now.hour <= 15) else "🔴"
+    st.markdown(f"### 🕒 {ist_now.strftime('%d %b, %I:%M:%S %p')} {status_dot} (Futures 1-Min Time-of-Day तुलना)")
+
+    fig_sec = go.Figure(data=[go.Bar(x=df_sectors["Sector"], y=df_sectors["Avg Net RVOL"], marker_color=colors, text=df_sectors["Avg Net RVOL"], textposition="outside")])
+    fig_sec.update_layout(title="सभी 23 सेक्टर्स की रैंकिंग (Futures Time-of-Day Net RVOL के आधार पर)", xaxis_tickangle=-45, height=400)
+    st.plotly_chart(fig_sec, use_container_width=True)
+
+    st.markdown("---")
+    st.subheader("🔍 सेक्टर के अंदर के शुद्ध F&O स्टॉक्स देखें")
+
+    selected_sector = st.selectbox("जिस सेक्टर के स्टॉक्स देखने हैं उसे चुनें (सबसे मज़बूत सेक्टर सबसे ऊपर है):", options=df_sectors["Sector"].tolist(), index=0, key="sec_selector")
+
+    sec_info = df_sectors[df_sectors["Sector"] == selected_sector].iloc[0]
+    sec_symbols = SECTORS_FNO[selected_sector]
+    sub_df = df_stocks[df_stocks["Stock"].isin(sec_symbols)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
+    sub_df.index = sub_df.index + 1
+
+    col1, col2, col3 = st.columns(3)
+    col1.metric("चुना गया सेक्टर", selected_sector)
+    col2.metric("सेक्टर Avg Net RVOL", f"{sec_info['Avg Net RVOL']:+.2f}")
+    col3.metric("F&O स्टॉक्स स्थिति", f"{sec_info['Up']} ↑  |  {sec_info['Down']} ↓  (कुल {sec_info['Total F&O']})")
+
+    sub_sorted_chart = sub_df.sort_values(by="Net RVOL", ascending=True)
+    bar_colors = ["#00C853" if v >= 0 else "#FF1744" for v in sub_sorted_chart["Net RVOL"]]
+
+    fig_sub = go.Figure(data=[go.Bar(y=sub_sorted_chart["Stock"], x=sub_sorted_chart["Net RVOL"], orientation="h", marker_color=bar_colors, text=[f"{nr:+.2f} ({pc:+.2f}% | {rv}x | {act})" for nr, pc, rv, act in zip(sub_sorted_chart["Net RVOL"], sub_sorted_chart["% Change"], sub_sorted_chart["Fut RVOL"], sub_sorted_chart["OI Action"])], textposition="outside")])
+    fig_sub.update_layout(title=f"{selected_sector} — शुद्ध F&O स्टॉक्स (Futures Net RVOL के घटते क्रम में)", xaxis_title="Net RVOL (% Change × Fut RVOL)", height=max(320, len(sub_df) * 28))
+    st.plotly_chart(fig_sub, use_container_width=True)
+
+    st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स (Futures Activity टेबल)")
+    st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
+
+render_live_terminal()
