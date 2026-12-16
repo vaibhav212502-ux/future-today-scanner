@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import pandas as pd
 import numpy as np
 import requests
@@ -62,15 +61,15 @@ SECTORS_FNO = {
 
 def get_oi_interpretation(pct_chg, oi_chg_pct):
     if pct_chg > 0 and oi_chg_pct > 0:
-        return "Long Buildup", "#00C853"
+        return "Long Buildup"
     elif pct_chg > 0 and oi_chg_pct < 0:
-        return "Short Covering", "#29B6F6"
+        return "Short Covering"
     elif pct_chg < 0 and oi_chg_pct > 0:
-        return "Short Buildup", "#FF1744"
+        return "Short Buildup"
     elif pct_chg < 0 and oi_chg_pct < 0:
-        return "Long Unwinding", "#FFA726"
+        return "Long Unwinding"
     else:
-        return "Neutral", "#9E9E9E"
+        return "Neutral"
 
 st.sidebar.header("⚙️ डेटा और API सेटिंग्स")
 mode = st.sidebar.radio("डेटा मोड चुनें:", ["Live Upstox API", "Demo Mode (टेस्टिंग के लिए)"])
@@ -154,3 +153,4 @@ def fetch_market_data(mode_selected, token):
         for sym in all_symbols:
             pct_chg = round(np.random.uniform(-3.5, 4.5), 2)
             rvol = round(np.random.uniform(0.6, 5.2), 2)
+            oi_chg = round(np.random.uniform(-6.0, 14.5), 2)
