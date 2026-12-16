@@ -153,17 +153,27 @@ def get_upstox_futures_map():
         df = pd.DataFrame(data)
         fo_df = df[df['segment'] == 'NSE_FO'].copy()
         fo_df = fo_df[fo_df['instrument_type'].astype(str).str.startswith('FUT')].copy()
-        sym_col = 'asset_symbol' if 'asset_symbol' in fo_df.columns else 'underlying_symbol'
-        exp_col = 'expiry' if 'expiry' in fo_df.columns else 'expire_at'
-        fo_df = fo_df.sort_values(by=exp_col, ascending=True)
+        
+        # trading_symbol से स्टॉक का असली नाम निकालें (जैसे 'UPL FUT' या 'UPL FUT 1!' से 'UPL')
+        fo_df['clean_sym'] = fo_df['trading_symbol'].astype(str).str.split().str[0].str.strip()
+        
         fut_map = dict()
-        for sym, grp in fo_df.groupby(sym_col):
-            keys = grp['instrument_key'].tolist()
-            tsyms = grp['trading_symbol'].tolist()
-            fut_map[str(sym).strip()] = {
-                "near_key": keys[0],
-                "near_tsym": tsyms[0],
-                "next_key": keys[1] if len(keys) > 1 else None
+        for sym, grp in fo_df.groupby('clean_sym'):
+            # सबसे पहले CURRENT CONTINUOUS ('FUT 1!') को प्राथमिकता दें, वरना सबसे नज़दीकी एक्सपायरी लें
+            cont1 = grp[grp['trading_symbol'].astype(str).str.endswith('FUT 1!')]
+            if not cont1.empty:
+                near_row = cont1.iloc[0]
+            else:
+                exp_col = 'expiry' if 'expiry' in grp.columns else 'expire_at'
+                grp_sorted = grp[~grp['trading_symbol'].astype(str).str.contains('!')].sort_values(by=exp_col, ascending=True)
+                if grp_sorted.empty:
+                    continue
+                near_row = grp_sorted.iloc[0]
+                
+            fut_map[sym] = {
+                "near_key": near_row['instrument_key'],
+                "near_tsym": near_row['trading_symbol'],
+                "next_key": None
             }
         return fut_map
     except Exception:
