@@ -139,8 +139,7 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
             if df_res is not None:
                 hist_dict[sym] = df_res
     return hist_dict
-
-@st.cache_data(ttl=15)
+    @st.cache_data(ttl=15)
 def fetch_market_data(mode_selected, token):
     all_symbols = sorted(list(set(sym for syms in SECTORS_FNO.values() for sym in syms)))
     if mode_selected == "Demo Mode (टेस्टिंग के लिए)" or not token:
@@ -154,3 +153,177 @@ def fetch_market_data(mode_selected, token):
             oi_action = get_oi_interpretation(pct_chg, oi_chg)
             rows.append({
                 "Stock": sym,
+                "Fut LTP": round(np.random.uniform(200, 4500), 1),
+                "% Change": pct_chg,
+                "Fut RVOL": rvol,
+                "Fut OI %": oi_chg,
+                "OI Action": oi_action,
+                "Net RVOL": net_rvol
+            })
+        return pd.DataFrame(rows), True, ""
+
+    fut_map = get_upstox_futures_map()
+    if not fut_map:
+        return pd.DataFrame(), False, "Upstox से Futures की लिस्ट डाउनलोड नहीं हो पाई।"
+
+    valid_symbols = [s for s in all_symbols if s in fut_map]
+    headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/json"}
+    base_api = "https://api." + "upstox" + ".com/v2"
+
+    fut_keys = [fut_map[s]["near_key"] for s in valid_symbols]
+    live_fut_data = dict()
+    api_err_msg = ""
+    for i in range(0, len(fut_keys), 250):
+        batch = ",".join(fut_keys[i:i+250])
+        q_url = f"{base_api}/market-quote/quotes?instrument_key={batch}"
+        try:
+            r = requests.get(q_url, headers=headers, timeout=15).json()
+            if r.get("status") == "success":
+                live_fut_data.update(r.get("data", dict()))
+            else:
+                api_err_msg = str(r.get("errors") or r)
+                break
+        except Exception as e:
+            api_err_msg = str(e)
+            break
+
+    if not live_fut_data:
+        return pd.DataFrame(), False, f"Upstox API से डेटा नहीं मिला (Access Token जांचें)। विवरण: {api_err_msg}"
+
+    fut_tuple = tuple((s, fut_map[s]["near_key"], fut_map[s]["next_key"]) for s in valid_symbols)
+    hist_20d_map = get_20d_futures_intraday_history(fut_tuple, token)
+
+    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    current_time_ist = ist_now.time()
+    if current_time_ist > time(15, 30) or current_time_ist < time(9, 15):
+        cutoff_time = time(15, 30)
+    else:
+        cutoff_time = current_time_ist
+
+    rows = list()
+    for sym in valid_symbols:
+        f_info = fut_map[sym]
+        fkey = f_info["near_key"]
+        ftsym = f_info["near_tsym"]
+        q_info = live_fut_data.get(f"NSE_FO:{ftsym}") or live_fut_data.get(fkey) or live_fut_data.get(fkey.replace("|", ":"))
+        if not q_info:
+            continue
+        ltp = q_info.get("last_price", 0)
+        prev_close = ltp - q_info.get("net_change", 0)
+        today_fut_vol = q_info.get("volume", 0)
+        curr_oi = q_info.get("oi", 0)
+        prev_oi = q_info.get("prev_oi", 0) or q_info.get("oi_day_low", curr_oi)
+        oi_chg_pct = round(((curr_oi - prev_oi) / prev_oi) * 100, 2) if prev_oi and prev_oi > 0 else 0.0
+        pct_chg = round(((ltp - prev_close) / prev_close) * 100, 2) if prev_close else 0.0
+        oi_action = get_oi_interpretation(pct_chg, oi_chg_pct)
+
+        df_h = hist_20d_map.get(sym)
+        if df_h is not None and not df_h.empty:
+            df_tod = df_h[df_h["time_only"] <= cutoff_time]
+            daily_tod_vols = df_tod.groupby("date")["vol"].sum()
+            if len(daily_tod_vols) >= 3:
+                avg_20d_tod_vol = daily_tod_vols.mean()
+                rvol = round(today_fut_vol / avg_20d_tod_vol, 2) if avg_20d_tod_vol > 0 else 0.0
+            else:
+                rvol = 0.0
+        else:
+            rvol = 0.0
+
+        net_rvol = round(pct_chg * rvol, 2)
+        rows.append({
+            "Stock": sym,
+            "Fut LTP": ltp,
+            "% Change": pct_chg,
+            "Fut RVOL": rvol,
+            "Fut OI %": oi_chg_pct,
+            "OI Action": oi_action,
+            "Net RVOL": net_rvol
+        })
+    return pd.DataFrame(rows), False, ""
+
+def style_table(df):
+    def color_val(val):
+        if isinstance(val, (int, float)):
+            if val > 0:
+                return "color: #00C853; font-weight: bold;"
+            elif val < 0:
+                return "color: #FF1744; font-weight: bold;"
+        return ""
+
+    def color_action(val):
+        if val == "Long Buildup":
+            return "color: #00C853; font-weight: bold;"
+        elif val == "Short Covering":
+            return "color: #29B6F6; font-weight: bold;"
+        elif val == "Short Buildup":
+            return "color: #FF1744; font-weight: bold;"
+        elif val == "Long Unwinding":
+            return "color: #FFA726; font-weight: bold;"
+        return ""
+
+    return df.style.map(color_val, subset=["% Change", "Fut OI %", "Net RVOL"]).map(color_action, subset=["OI Action"]).format({
+        "Fut LTP": "₹{:.1f}",
+        "% Change": "{:+.2f}%",
+        "Fut RVOL": "{:.2f}x",
+        "Fut OI %": "{:+.2f}%",
+        "Net RVOL": "{:+.2f}"
+    })
+
+@st.fragment(run_every=15)
+def render_live_terminal():
+    df_stocks, is_demo, err_msg = fetch_market_data(mode, access_token)
+
+    st.title("📊 F&O Futures Time-of-Day RVOL Scanner (20-Day Engine)")
+    if is_demo:
+        st.warning("⚠️ अभी Demo Mode चल रहा है। असली लाइव Futures डेटा देखने के लिए बाईं ओर अपना Upstox Access Token डालें।")
+
+    if df_stocks.empty:
+        st.error(f"डेटा लोड नहीं हो पाया। {err_msg}")
+        return
+
+    sector_records = list()
+    for sec_name, sym_list in SECTORS_FNO.items():
+        sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)]
+        if not sec_df.empty:
+            avg_net_rvol = round(sec_df["Net RVOL"].mean(), 2)
+            up_count = int((sec_df["% Change"] > 0).sum())
+            down_count = int((sec_df["% Change"] < 0).sum())
+            sector_records.append({"Sector": sec_name, "Avg Net RVOL": avg_net_rvol, "Up": up_count, "Down": down_count, "Total F&O": len(sec_df)})
+
+    df_sectors = pd.DataFrame(sector_records).sort_values(by="Avg Net RVOL", ascending=False).reset_index(drop=True)
+    colors = ["#00C853" if val >= 0 else "#FF1744" for val in df_sectors["Avg Net RVOL"]]
+
+    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    status_dot = "🟢" if (not is_demo and 9 <= ist_now.hour <= 15) else "🔴"
+    st.markdown(f"### 🕒 {ist_now.strftime('%d %b, %I:%M:%S %p')} {status_dot} (Futures 1-Min Time-of-Day तुलना)")
+
+    fig_sec = go.Figure(data=[go.Bar(x=df_sectors["Sector"], y=df_sectors["Avg Net RVOL"], marker_color=colors, text=df_sectors["Avg Net RVOL"], textposition="outside")])
+    fig_sec.update_layout(title="सभी 23 सेक्टर्स की रैंकिंग (Futures Time-of-Day Net RVOL के आधार पर)", xaxis_tickangle=-45, height=400)
+    st.plotly_chart(fig_sec, use_container_width=True)
+
+    st.markdown("---")
+    st.subheader("🔍 सेक्टर के अंदर के शुद्ध F&O स्टॉक्स देखें")
+
+    selected_sector = st.selectbox("जिस सेक्टर के स्टॉक्स देखने हैं उसे चुनें (सबसे मज़बूत सेक्टर सबसे ऊपर है):", options=df_sectors["Sector"].tolist(), index=0, key="sec_selector")
+
+    sec_info = df_sectors[df_sectors["Sector"] == selected_sector].iloc[0]
+    sec_symbols = SECTORS_FNO[selected_sector]
+    sub_df = df_stocks[df_stocks["Stock"].isin(sec_symbols)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
+    sub_df.index = sub_df.index + 1
+
+    col1, col2, col3 = st.columns(3)
+    col1.metric("चुना गया सेक्टर", selected_sector)
+    col2.metric("सेक्टर Avg Net RVOL", f"{sec_info['Avg Net RVOL']:+.2f}")
+    col3.metric("F&O स्टॉक्स स्थिति", f"{sec_info['Up']} ↑  |  {sec_info['Down']} ↓  (कुल {sec_info['Total F&O']})")
+
+    sub_sorted_chart = sub_df.sort_values(by="Net RVOL", ascending=True)
+    bar_colors = ["#00C853" if v >= 0 else "#FF1744" for v in sub_sorted_chart["Net RVOL"]]
+
+    fig_sub = go.Figure(data=[go.Bar(y=sub_sorted_chart["Stock"], x=sub_sorted_chart["Net RVOL"], orientation="h", marker_color=bar_colors, text=[f"{nr:+.2f} ({pc:+.2f}% | {rv}x | {act})" for nr, pc, rv, act in zip(sub_sorted_chart["Net RVOL"], sub_sorted_chart["% Change"], sub_sorted_chart["Fut RVOL"], sub_sorted_chart["OI Action"])], textposition="outside")])
+    fig_sub.update_layout(title=f"{selected_sector} — शुद्ध F&O स्टॉक्स (Futures Net RVOL के घटते क्रम में)", xaxis_title="Net RVOL (% Change × Fut RVOL)", height=max(320, len(sub_df) * 28))
+    st.plotly_chart(fig_sub, use_container_width=True)
+
+    st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स (Futures Activity टेबल)")
+    st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
+
+render_live_terminal()
