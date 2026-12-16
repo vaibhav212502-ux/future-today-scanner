@@ -108,7 +108,7 @@ def load_live_nse_sectors():
         syms = list()
         for csv_name in csv_list:
             try:
-                r = requests.get(csv_base + csv_name, headers=hdrs, timeout=5)
+                r = requests.get(csv_base + csv_name, headers=hdrs, timeout=4)
                 if r.status_code == 200 and "Symbol" in r.text:
                     df_idx = pd.read_csv(io.StringIO(r.text))
                     syms = [str(x).strip() for x in df_idx["Symbol"].dropna().tolist() if str(x).strip() != ""]
@@ -136,17 +136,16 @@ def get_upstox_futures_map():
         res = requests.get(inst_url, timeout=25)
         data = json.loads(gzip.decompress(res.content))
         df = pd.DataFrame(data)
-        
-        fo_df = df[(df['segment'] == 'NSE_FO') & (df['instrument_type'] == 'FUT')].copy()
+        fo_df = df[df['segment'] == 'NSE_FO'].copy()
+        fo_df = fo_df[fo_df['instrument_type'].astype(str).str.startswith('FUT')].copy()
         sym_col = 'asset_symbol' if 'asset_symbol' in fo_df.columns else 'underlying_symbol'
         exp_col = 'expiry' if 'expiry' in fo_df.columns else 'expire_at'
         fo_df = fo_df.sort_values(by=exp_col, ascending=True)
-        
         fut_map = {}
         for sym, grp in fo_df.groupby(sym_col):
             keys = grp['instrument_key'].tolist()
             tsyms = grp['trading_symbol'].tolist()
-            fut_map[sym] = {
+            fut_map[str(sym).strip()] = {
                 "near_key": keys[0],
                 "near_tsym": tsyms[0],
                 "next_key": keys[1] if len(keys) > 1 else None
@@ -157,8 +156,11 @@ def get_upstox_futures_map():
 
 @st.cache_data(ttl=22500)
 def get_20d_futures_intraday_history(fut_map_tuple, token):
-    """6 घंटे 15 मिनट (22,500 सेकंड) का कैश + Parallel Fast Loading (1-मिनट कैंडल्स)"""
     headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/json"}
     base_api = "https://api." + "upstox" + ".com/v2"
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     start_date = (datetime.now() - timedelta(days=35)).strftime("%Y-%m-%d")
+
+    def fetch_single_symbol(item):
+        sym, near_key, next_key = item
+        candles = []
