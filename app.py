@@ -4,11 +4,12 @@ import numpy as np
 import requests
 import gzip
 import json
+import io
 import plotly.graph_objects as go
 from datetime import datetime, timedelta, time
 from concurrent.futures import ThreadPoolExecutor
 
-st.set_page_config(page_title="F&O Futures RVOL Scanner", layout="wide")
+st.set_page_config(page_title="F&O Futures Time-of-Day RVOL Scanner", layout="wide")
 
 APP_PASSWORD = "trading2026"
 
@@ -25,8 +26,6 @@ if not st.session_state.authenticated:
         else:
             st.error("ग़लत पासवर्ड! कृपया सही पासवर्ड डालें।")
     st.stop()
-
-import io
 
 NSE_INDEX_EXACT = {
     "AUTO": ["ind_niftyautolist.csv"],
@@ -82,16 +81,15 @@ FALLBACK_SECTORS = {
 
 @st.cache_data(ttl=86400)
 def load_exact_fno_sectors():
-    # पहले Upstox से आज के शुद्ध F&O स्टॉक्स की लिस्ट निकालें (ठीक पुराने कोड वाली कंडीशन)
     inst_url = "https://assets." + "upstox" + ".com/market-quote/instruments/exchange/NSE.json.gz"
     fno_symbols = set()
     try:
         res = requests.get(inst_url, timeout=20)
         data = json.loads(gzip.decompress(res.content))
         df = pd.DataFrame(data)
-        fo_df = df[df['segment'] == 'NSE_FO']
-        col_name = 'asset_symbol' if 'asset_symbol' in fo_df.columns else 'underlying_symbol'
-        fno_symbols = set(fo_df[col_name].dropna().astype(str).str.strip().unique())
+        fo_df = df[(df['segment'] == 'NSE_FO') & (df['instrument_type'].astype(str).str.startswith('FUT'))]
+        clean_syms = fo_df['trading_symbol'].dropna().astype(str).str.split().str[0].str.strip().unique()
+        fno_symbols = set(clean_syms)
     except Exception:
         pass
 
@@ -112,7 +110,6 @@ def load_exact_fno_sectors():
             except Exception:
                 pass
         raw_list = syms if syms else FALLBACK_SECTORS.get(sec, list())
-        # केवल शुद्ध F&O स्टॉक्स को ही छांटें
         clean_list = [s for s in raw_list if s in fno_symbols] if fno_symbols else raw_list
         return sec, clean_list
 
@@ -123,7 +120,6 @@ def load_exact_fno_sectors():
     return result
 
 SECTORS_FNO = load_exact_fno_sectors()
-
 def get_oi_interpretation(pct_chg, oi_chg_pct):
     if pct_chg > 0 and oi_chg_pct > 0:
         return "Long Buildup"
@@ -153,27 +149,22 @@ def get_upstox_futures_map():
         df = pd.DataFrame(data)
         fo_df = df[df['segment'] == 'NSE_FO'].copy()
         fo_df = fo_df[fo_df['instrument_type'].astype(str).str.startswith('FUT')].copy()
-        
-        # trading_symbol से स्टॉक का असली नाम निकालें (जैसे 'UPL FUT' या 'UPL FUT 1!' से 'UPL')
         fo_df['clean_sym'] = fo_df['trading_symbol'].astype(str).str.split().str[0].str.strip()
-        
+
         fut_map = dict()
         for sym, grp in fo_df.groupby('clean_sym'):
-            # सबसे पहले CURRENT CONTINUOUS ('FUT 1!') को प्राथमिकता दें, वरना सबसे नज़दीकी एक्सपायरी लें
+            exp_col = 'expiry' if 'expiry' in grp.columns else 'expire_at'
+            real_futs = grp[~grp['trading_symbol'].astype(str).str.contains('!')].sort_values(by=exp_col, ascending=True)
+            if real_futs.empty:
+                continue
+            near_row = real_futs.iloc[0]
             cont1 = grp[grp['trading_symbol'].astype(str).str.endswith('FUT 1!')]
-            if not cont1.empty:
-                near_row = cont1.iloc[0]
-            else:
-                exp_col = 'expiry' if 'expiry' in grp.columns else 'expire_at'
-                grp_sorted = grp[~grp['trading_symbol'].astype(str).str.contains('!')].sort_values(by=exp_col, ascending=True)
-                if grp_sorted.empty:
-                    continue
-                near_row = grp_sorted.iloc[0]
-                
+            hist_key = cont1.iloc[0]['instrument_key'] if not cont1.empty else near_row['instrument_key']
+
             fut_map[sym] = {
                 "near_key": near_row['instrument_key'],
                 "near_tsym": near_row['trading_symbol'],
-                "next_key": None
+                "hist_key": hist_key
             }
         return fut_map
     except Exception:
@@ -187,22 +178,24 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
     start_date = (datetime.now() - timedelta(days=35)).strftime("%Y-%m-%d")
 
     def fetch_single_symbol(item):
-        sym, near_key, next_key = item
+        sym, near_key, hist_key = item
         candles = list()
         try:
-            url1 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
+            # पहले Continuous FUT 1! से Rollover इतिहास लें
+            url1 = f"{base_api}/historical-candle/{hist_key}/1minute/{end_date}/{start_date}"
             r1 = requests.get(url1, headers=headers, timeout=10).json()
             c1 = r1.get("data", dict()).get("candles", list())
             if c1:
                 candles.extend(c1)
-            if next_key and len(candles) < 5000:
-                url2 = f"{base_api}/historical-candle/{next_key}/1minute/{end_date}/{start_date}"
+            elif near_key != hist_key:
+                url2 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
                 r2 = requests.get(url2, headers=headers, timeout=10).json()
                 c2 = r2.get("data", dict()).get("candles", list())
                 if c2:
                     candles.extend(c2)
         except Exception:
             pass
+
         if candles:
             df_h = pd.DataFrame(candles, columns=["dt", "o", "h", "l", "c", "vol", "oi"])
             df_h["dt"] = pd.to_datetime(df_h["dt"])
@@ -221,6 +214,7 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
             if df_res is not None:
                 hist_dict[sym] = df_res
     return hist_dict
+
 @st.cache_data(ttl=15)
 def fetch_market_data(mode_selected, token):
     all_symbols = sorted(list(set(sym for syms in SECTORS_FNO.values() for sym in syms)))
@@ -272,7 +266,7 @@ def fetch_market_data(mode_selected, token):
     if not live_fut_data:
         return pd.DataFrame(), False, f"Upstox API से डेटा नहीं मिला (Access Token जांचें)। विवरण: {api_err_msg}"
 
-    fut_tuple = tuple((s, fut_map[s]["near_key"], fut_map[s]["next_key"]) for s in valid_symbols)
+    fut_tuple = tuple((s, fut_map[s]["near_key"], fut_map[s]["hist_key"]) for s in valid_symbols)
     hist_20d_map = get_20d_futures_intraday_history(fut_tuple, token)
 
     ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
@@ -367,45 +361,3 @@ def render_live_terminal():
     for sec_name, sym_list in SECTORS_FNO.items():
         sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)]
         if not sec_df.empty:
-            avg_net_rvol = round(sec_df["Net RVOL"].mean(), 2)
-            up_count = int((sec_df["% Change"] > 0).sum())
-            down_count = int((sec_df["% Change"] < 0).sum())
-            sector_records.append({"Sector": sec_name, "Avg Net RVOL": avg_net_rvol, "Up": up_count, "Down": down_count, "Total F&O": len(sec_df)})
-
-    df_sectors = pd.DataFrame(sector_records).sort_values(by="Avg Net RVOL", ascending=False).reset_index(drop=True)
-    colors = ["#00C853" if val >= 0 else "#FF1744" for val in df_sectors["Avg Net RVOL"]]
-
-    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
-    status_dot = "🟢" if (not is_demo and 9 <= ist_now.hour <= 15) else "🔴"
-    st.markdown(f"### 🕒 {ist_now.strftime('%d %b, %I:%M:%S %p')} {status_dot} (Futures 1-Min Time-of-Day तुलना)")
-
-    fig_sec = go.Figure(data=[go.Bar(x=df_sectors["Sector"], y=df_sectors["Avg Net RVOL"], marker_color=colors, text=df_sectors["Avg Net RVOL"], textposition="outside")])
-    fig_sec.update_layout(title="सभी 23 सेक्टर्स की रैंकिंग (Futures Time-of-Day Net RVOL के आधार पर)", xaxis_tickangle=-45, height=400)
-    st.plotly_chart(fig_sec, use_container_width=True)
-
-    st.markdown("---")
-    st.subheader("🔍 सेक्टर के अंदर के शुद्ध F&O स्टॉक्स देखें")
-
-    selected_sector = st.selectbox("जिस सेक्टर के स्टॉक्स देखने हैं उसे चुनें (सबसे मज़बूत सेक्टर सबसे ऊपर है):", options=df_sectors["Sector"].tolist(), index=0, key="sec_selector")
-
-    sec_info = df_sectors[df_sectors["Sector"] == selected_sector].iloc[0]
-    sec_symbols = SECTORS_FNO[selected_sector]
-    sub_df = df_stocks[df_stocks["Stock"].isin(sec_symbols)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
-    sub_df.index = sub_df.index + 1
-
-    col1, col2, col3 = st.columns(3)
-    col1.metric("चुना गया सेक्टर", selected_sector)
-    col2.metric("सेक्टर Avg Net RVOL", f"{sec_info['Avg Net RVOL']:+.2f}")
-    col3.metric("F&O स्टॉक्स स्थिति", f"{sec_info['Up']} ↑  |  {sec_info['Down']} ↓  (कुल {sec_info['Total F&O']})")
-
-    sub_sorted_chart = sub_df.sort_values(by="Net RVOL", ascending=True)
-    bar_colors = ["#00C853" if v >= 0 else "#FF1744" for v in sub_sorted_chart["Net RVOL"]]
-
-    fig_sub = go.Figure(data=[go.Bar(y=sub_sorted_chart["Stock"], x=sub_sorted_chart["Net RVOL"], orientation="h", marker_color=bar_colors, text=[f"{nr:+.2f} ({pc:+.2f}% | {rv}x | {act})" for nr, pc, rv, act in zip(sub_sorted_chart["Net RVOL"], sub_sorted_chart["% Change"], sub_sorted_chart["Fut RVOL"], sub_sorted_chart["OI Action"])], textposition="outside")])
-    fig_sub.update_layout(title=f"{selected_sector} — शुद्ध F&O स्टॉक्स (Futures Net RVOL के घटते क्रम में)", xaxis_title="Net RVOL (% Change × Fut RVOL)", height=max(320, len(sub_df) * 28))
-    st.plotly_chart(fig_sub, use_container_width=True)
-
-    st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स (Futures Activity टेबल)")
-    st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
-
-render_live_terminal()
