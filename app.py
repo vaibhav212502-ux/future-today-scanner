@@ -177,22 +177,17 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     start_date = (datetime.now() - timedelta(days=35)).strftime("%Y-%m-%d")
 
-    def fetch_single_symbol(item):
+  def fetch_single_symbol(item):
         sym, near_key, hist_key = item
         candles = list()
         try:
-            # पहले Continuous FUT 1! से Rollover इतिहास लें
-            url1 = f"{base_api}/historical-candle/{hist_key}/1minute/{end_date}/{start_date}"
+            # सीधे असली फ्यूचर कॉन्ट्रैक्ट (near_key) से पिछले 20 दिनों की 1-मिनट कैंडल्स लाएं
+            safe_key = requests.utils.quote(str(near_key), safe='')
+            url1 = f"{base_api}/historical-candle/{safe_key}/1minute/{end_date}/{start_date}"
             r1 = requests.get(url1, headers=headers, timeout=10).json()
             c1 = r1.get("data", dict()).get("candles", list())
             if c1:
                 candles.extend(c1)
-            elif near_key != hist_key:
-                url2 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
-                r2 = requests.get(url2, headers=headers, timeout=10).json()
-                c2 = r2.get("data", dict()).get("candles", list())
-                if c2:
-                    candles.extend(c2)
         except Exception:
             pass
 
