@@ -365,20 +365,30 @@ def render_live_terminal():
     ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
     today_str = ist_now.strftime("%Y-%m-%d")
 
-    # पहली बार नंबर 1 आने का समय रिकॉर्ड करने के लिए मेमोरी सेट करें
+    # पहली बार नंबर 1 और पहली बार सबसे नीचे (Last) आने का समय रिकॉर्ड करने के लिए मेमोरी सेट करें
     if "first_rank1_date" not in st.session_state or st.session_state.first_rank1_date != today_str:
         st.session_state.first_rank1_date = today_str
         st.session_state.first_rank1_times = dict()
+        st.session_state.first_last_times = dict()
+
+    if "first_last_times" not in st.session_state:
+        st.session_state.first_last_times = dict()
 
     sector_records = list()
     for sec_name, sym_list in SECTORS_FNO.items():
         sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)].sort_values(by="Net RVOL", ascending=False)
         if not sec_df.empty:
-            # इस सेक्टर के नंबर 1 स्टॉक को चेक करें और पहली बार का समय लॉक करें
+            # 1. सबसे ऊपर (Rank #1) स्टॉक का पहली बार का समय लॉक करें
             top_stock = sec_df.iloc[0]["Stock"]
-            key_id = f"{sec_name}_{top_stock}"
-            if key_id not in st.session_state.first_rank1_times:
-                st.session_state.first_rank1_times[key_id] = ist_now.strftime("%I:%M:%S %p")
+            top_key = f"{sec_name}_{top_stock}"
+            if top_key not in st.session_state.first_rank1_times:
+                st.session_state.first_rank1_times[top_key] = ist_now.strftime("%I:%M:%S %p")
+
+            # 2. सबसे नीचे (Last Rank) स्टॉक का पहली बार का समय लॉक करें
+            bottom_stock = sec_df.iloc[-1]["Stock"]
+            bottom_key = f"{sec_name}_{bottom_stock}"
+            if bottom_key not in st.session_state.first_last_times:
+                st.session_state.first_last_times[bottom_key] = ist_now.strftime("%I:%M:%S %p")
 
             avg_net_rvol = round(sec_df["Net RVOL"].mean(), 2)
             up_count = int((sec_df["% Change"] > 0).sum())
@@ -403,10 +413,13 @@ def render_live_terminal():
     sec_info = df_sectors[df_sectors["Sector"] == selected_sector].iloc[0]
     sec_symbols = SECTORS_FNO[selected_sector]
     sub_df = df_stocks[df_stocks["Stock"].isin(sec_symbols)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
-    
-    # Net RVOL के ठीक बाद नया कॉलम 'First #1 Time' जोड़ें
+
+    # First #1 Time और Last Time दोनों कॉलम जोड़ें
     sub_df["First #1 Time"] = [
         st.session_state.first_rank1_times.get(f"{selected_sector}_{s}", "-") for s in sub_df["Stock"]
+    ]
+    sub_df["Last Time"] = [
+        st.session_state.first_last_times.get(f"{selected_sector}_{s}", "-") for s in sub_df["Stock"]
     ]
     sub_df.index = sub_df.index + 1
 
