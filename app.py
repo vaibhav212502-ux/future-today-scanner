@@ -281,7 +281,7 @@ def fetch_market_data(mode_selected, token):
         f_info = fut_map[sym]
         fkey = f_info["near_key"]
         ftsym = f_info["near_tsym"]
-       q_info = (
+        q_info = (
             live_fut_data.get(f"NSE_FO:{ftsym}")
             or live_fut_data.get(fkey)
             or live_fut_data.get(fkey.replace("|", ":"))
