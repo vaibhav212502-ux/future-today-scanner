@@ -362,10 +362,24 @@ def render_live_terminal():
         st.error(f"डेटा लोड नहीं हो पाया। {err_msg}")
         return
 
+    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    today_str = ist_now.strftime("%Y-%m-%d")
+
+    # पहली बार नंबर 1 आने का समय रिकॉर्ड करने के लिए मेमोरी सेट करें
+    if "first_rank1_date" not in st.session_state or st.session_state.first_rank1_date != today_str:
+        st.session_state.first_rank1_date = today_str
+        st.session_state.first_rank1_times = dict()
+
     sector_records = list()
     for sec_name, sym_list in SECTORS_FNO.items():
-        sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)]
+        sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)].sort_values(by="Net RVOL", ascending=False)
         if not sec_df.empty:
+            # इस सेक्टर के नंबर 1 स्टॉक को चेक करें और पहली बार का समय लॉक करें
+            top_stock = sec_df.iloc[0]["Stock"]
+            key_id = f"{sec_name}_{top_stock}"
+            if key_id not in st.session_state.first_rank1_times:
+                st.session_state.first_rank1_times[key_id] = ist_now.strftime("%I:%M:%S %p")
+
             avg_net_rvol = round(sec_df["Net RVOL"].mean(), 2)
             up_count = int((sec_df["% Change"] > 0).sum())
             down_count = int((sec_df["% Change"] < 0).sum())
@@ -374,7 +388,6 @@ def render_live_terminal():
     df_sectors = pd.DataFrame(sector_records).sort_values(by="Avg Net RVOL", ascending=False).reset_index(drop=True)
     colors = ["#00C853" if val >= 0 else "#FF1744" for val in df_sectors["Avg Net RVOL"]]
 
-    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
     status_dot = "🟢" if (not is_demo and 9 <= ist_now.hour <= 15) else "🔴"
     st.markdown(f"### 🕒 {ist_now.strftime('%d %b, %I:%M:%S %p')} {status_dot} (Futures 1-Min Time-of-Day तुलना)")
 
@@ -390,6 +403,11 @@ def render_live_terminal():
     sec_info = df_sectors[df_sectors["Sector"] == selected_sector].iloc[0]
     sec_symbols = SECTORS_FNO[selected_sector]
     sub_df = df_stocks[df_stocks["Stock"].isin(sec_symbols)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
+    
+    # Net RVOL के ठीक बाद नया कॉलम 'First #1 Time' जोड़ें
+    sub_df["First #1 Time"] = [
+        st.session_state.first_rank1_times.get(f"{selected_sector}_{s}", "-") for s in sub_df["Stock"]
+    ]
     sub_df.index = sub_df.index + 1
 
     col1, col2, col3 = st.columns(3)
