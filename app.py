@@ -442,10 +442,8 @@ def render_live_terminal():
 
     st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स (Futures Activity टेबल)")
     st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
-    covered_syms = set(s for syms in result.values() for s in syms)
-    other_fno = sorted(list(fno_symbols - covered_syms))
-    result["OTHER_FNO"] = other_fno
-    other_syms = SECTORS_FNO.get("OTHER_FNO", list())
+    
+    other_syms = SECTORS_FNO.get("_OTHER_FNO_", list())
     if other_syms:
         other_df = df_stocks[df_stocks["Stock"].isin(other_syms)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
         if not other_df.empty:
