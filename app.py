@@ -249,8 +249,8 @@ def fetch_market_data(mode_selected, token):
     fut_keys = [fut_map[s]["near_key"] for s in valid_symbols]
     live_fut_data = dict()
     api_err_msg = ""
-    for i in range(0, len(fut_keys), 250):
-        batch = ",".join(fut_keys[i:i+250])
+    for i in range(0, len(fut_keys), 50):
+        batch = ",".join(fut_keys[i:i+50])
         q_url = f"{base_api}/market-quote/quotes?instrument_key={batch}"
         try:
             r = requests.get(q_url, headers=headers, timeout=15).json()
@@ -281,7 +281,16 @@ def fetch_market_data(mode_selected, token):
         f_info = fut_map[sym]
         fkey = f_info["near_key"]
         ftsym = f_info["near_tsym"]
-        q_info = live_fut_data.get(f"NSE_FO:{ftsym}") or live_fut_data.get(fkey) or live_fut_data.get(fkey.replace("|", ":"))
+       q_info = (
+            live_fut_data.get(f"NSE_FO:{ftsym}")
+            or live_fut_data.get(fkey)
+            or live_fut_data.get(fkey.replace("|", ":"))
+        )
+        if not q_info:
+            for k, v in live_fut_data.items():
+                if v.get("instrument_token") == fkey:
+                    q_info = v
+                    break
         if not q_info:
             continue
         ltp = q_info.get("last_price", 0)
