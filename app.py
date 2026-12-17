@@ -175,15 +175,16 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
     headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/json"}
     base_api = "https://api." + "upstox" + ".com/v2"
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-    start_date = (datetime.now() - timedelta(days=35)).strftime("%Y-%m-%d")
-
+    start_date = (datetime.now() - timedelta(days=28)).strftime("%Y-%m-%d")
+    import time as pytime
     def fetch_single_symbol(item):
         sym, near_key, hist_key = item
         candles = list()
         try:
+            pytime.sleep(0.05)
             # सीधे असली फ्यूचर कॉन्ट्रैक्ट (near_key) से पिछले 20 दिनों की 1-मिनट कैंडल्स लाएं
-            safe_key = requests.utils.quote(str(near_key), safe='')
-            url1 = f"{base_api}/historical-candle/{safe_key}/1minute/{end_date}/{start_date}"
+            near_key = requests.utils.quote(str(near_key), safe='')
+            url1 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
             r1 = requests.get(url1, headers=headers, timeout=10).json()
             c1 = r1.get("data", dict()).get("candles", list())
             if c1:
@@ -203,7 +204,7 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
         return sym, None
 
     hist_dict = dict()
-    with ThreadPoolExecutor(max_workers=8) as executor:
+    with ThreadPoolExecutor(max_workers=2) as executor:
         results = executor.map(fetch_single_symbol, fut_map_tuple)
         for sym, df_res in results:
             if df_res is not None:
