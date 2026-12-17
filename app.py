@@ -177,7 +177,7 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     start_date = (datetime.now() - timedelta(days=35)).strftime("%Y-%m-%d")
 
-  def fetch_single_symbol(item):
+    def fetch_single_symbol(item):
         sym, near_key, hist_key = item
         candles = list()
         try:
