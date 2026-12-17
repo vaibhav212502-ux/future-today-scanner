@@ -442,7 +442,7 @@ def render_live_terminal():
 
     st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स (Futures Activity टेबल)")
     st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
-    [9:13 pm, 17/12/2026] Vaibhav Soni⚡: covered_syms = set(s for syms in result.values() for s in syms)
+    covered_syms = set(s for syms in result.values() for s in syms)
     other_fno = sorted(list(fno_symbols - covered_syms))
     result["OTHER_FNO"] = other_fno
 [9:32 pm, 17/12/2026] Vaibhav Soni⚡: other_syms = SECTORS_FNO.get("OTHER_FNO", list())
