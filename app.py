@@ -117,7 +117,10 @@ def load_exact_fno_sectors():
     with ThreadPoolExecutor(max_workers=10) as ex:
         for sec, clean_syms in ex.map(fetch_one_sector, NSE_INDEX_EXACT.items()):
             result[sec] = clean_syms
-    return result
+covered_syms = set(s for syms in result.values() for s in syms)
+other_fno = sorted(list(fno_symbols - covered_syms))
+result["OTHER_FNO"] = other_fno
+return result
 
 SECTORS_FNO = load_exact_fno_sectors()
 def get_oi_interpretation(pct_chg, oi_chg_pct):
@@ -376,6 +379,8 @@ def render_live_terminal():
 
     sector_records = list()
     for sec_name, sym_list in SECTORS_FNO.items():
+        if sec_name == "_OTHER_FNO_":
+            continue
         sec_df = df_stocks[df_stocks["Stock"].isin(sym_list)].sort_values(by="Net RVOL", ascending=False)
         if not sec_df.empty:
             # 1. सबसे ऊपर (Rank #1) स्टॉक का पहली बार का समय लॉक करें
@@ -437,5 +442,35 @@ def render_live_terminal():
 
     st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स (Futures Activity टेबल)")
     st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
+    [9:13 pm, 17/12/2026] Vaibhav Soni⚡: covered_syms = set(s for syms in result.values() for s in syms)
+    other_fno = sorted(list(fno_symbols - covered_syms))
+    result["OTHER_FNO"] = other_fno
+[9:32 pm, 17/12/2026] Vaibhav Soni⚡: other_syms = SECTORS_FNO.get("OTHER_FNO", list())
+    if other_syms:
+        other_df = df_stocks[df_stocks["Stock"].isin(other_syms)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
+        if not other_df.empty:
+            other_df = other_df[["Stock", "Fut LTP", "% Change", "Fut RVOL", "Net RVOL"]].copy()
+            other_df.index = other_df.index + 1
+
+            def style_other_table(df_o):
+                def c_val(v):
+                    if isinstance(v, (int, float)):
+                        if v > 0:
+                            return "color: #00C853; font-weight: bold;"
+                        elif v < 0:
+                            return "color: #FF1744; font-weight: bold;"
+                    return ""
+                return df_o.style.map(c_val, subset=["% Change", "Net RVOL"]).format({
+                    "Fut LTP": "₹{:.1f}",
+                    "% Change": "{:+.2f}%",
+                    "Fut RVOL": "{:.2f}x",
+                    "Net RVOL": "{:+.2f}"
+                })
+
+            st.markdown("---")
+            st.subheader(f"📌 अन्य F&O स्टॉक्स (जो ऊपर के 23 सेक्टर्स में शामिल नहीं हैं — कुल {len(other_df)})")
+            st.dataframe(style_other_table(other_df), use_container_width=True, height=min(500, max(220, len(other_df) * 38 + 45)))
 
 render_live_terminal()
+
+
