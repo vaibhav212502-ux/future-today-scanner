@@ -117,10 +117,10 @@ def load_exact_fno_sectors():
     with ThreadPoolExecutor(max_workers=10) as ex:
         for sec, clean_syms in ex.map(fetch_one_sector, NSE_INDEX_EXACT.items()):
             result[sec] = clean_syms
-covered_syms = set(s for syms in result.values() for s in syms)
-other_fno = sorted(list(fno_symbols - covered_syms))
-result["OTHER_FNO"] = other_fno
-return result
+    covered_syms = set(s for syms in result.values() for s in syms)
+    other_fno = sorted(list(fno_symbols - covered_syms))
+    result["OTHER_FNO"] = other_fno
+    return result
 
 SECTORS_FNO = load_exact_fno_sectors()
 def get_oi_interpretation(pct_chg, oi_chg_pct):
