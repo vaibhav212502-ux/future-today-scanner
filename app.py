@@ -119,7 +119,7 @@ def load_exact_fno_sectors():
             result[sec] = clean_syms
     covered_syms = set(s for syms in result.values() for s in syms)
     other_fno = sorted(list(fno_symbols - covered_syms))
-    result["OTHER_FNO"] = other_fno
+    result["_OTHER_FNO_"] = other_fno
     return result
 
 SECTORS_FNO = load_exact_fno_sectors()
