@@ -445,7 +445,7 @@ def render_live_terminal():
     covered_syms = set(s for syms in result.values() for s in syms)
     other_fno = sorted(list(fno_symbols - covered_syms))
     result["OTHER_FNO"] = other_fno
-[9:32 pm, 17/12/2026] Vaibhav Soni⚡: other_syms = SECTORS_FNO.get("OTHER_FNO", list())
+    other_syms = SECTORS_FNO.get("OTHER_FNO", list())
     if other_syms:
         other_df = df_stocks[df_stocks["Stock"].isin(other_syms)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
         if not other_df.empty:
