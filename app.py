@@ -174,13 +174,15 @@ def get_upstox_futures_map():
         return dict()
 
 @st.cache_data(ttl=22500)
+@st.cache_data(ttl=22500)
 def get_20d_futures_intraday_history(fut_map_tuple, token):
+    import time as pytime
     headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/json"}
     base_api = "https://api." + "upstox" + ".com/v2"
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     start_date = (datetime.now() - timedelta(days=28)).strftime("%Y-%m-%d")
-import time as pytime
-def fetch_single_symbol(item):
+
+    def fetch_single_symbol(item):
         sym, near_key, hist_key = item
         candles = list()
         for attempt in range(3):
@@ -197,7 +199,6 @@ def fetch_single_symbol(item):
                 break
             except Exception:
                 pytime.sleep(0.5)
-
         if candles:
             df_h = pd.DataFrame(candles, columns=["dt", "o", "h", "l", "c", "vol", "oi"])
             df_h["dt"] = pd.to_datetime(df_h["dt"])
@@ -209,13 +210,13 @@ def fetch_single_symbol(item):
             return sym, df_h
         return sym, None
 
-hist_dict = dict()
-with ThreadPoolExecutor(max_workers=2) as executor:
-    results = executor.map(fetch_single_symbol, fut_map_tuple)
-    for sym, df_res in results:
-        if df_res is not None:
-            hist_dict[sym] = df_res
-        return hist_dict
+    hist_dict = dict()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = executor.map(fetch_single_symbol, fut_map_tuple)
+        for sym, df_res in results:
+            if df_res is not None:
+                hist_dict[sym] = df_res
+    return hist_dict
 
 @st.cache_data(ttl=15)
 def fetch_market_data(mode_selected, token):
