@@ -179,21 +179,24 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
     base_api = "https://api." + "upstox" + ".com/v2"
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     start_date = (datetime.now() - timedelta(days=28)).strftime("%Y-%m-%d")
-    import time as pytime
+import time as pytime
     def fetch_single_symbol(item):
         sym, near_key, hist_key = item
         candles = list()
-        try:
-            pytime.sleep(0.05)
-            # सीधे असली फ्यूचर कॉन्ट्रैक्ट (near_key) से पिछले 20 दिनों की 1-मिनट कैंडल्स लाएं
-            near_key = requests.utils.quote(str(near_key), safe='')
-            url1 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
-            r1 = requests.get(url1, headers=headers, timeout=10).json()
-            c1 = r1.get("data", dict()).get("candles", list())
-            if c1:
-                candles.extend(c1)
-        except Exception:
-            pass
+        for attempt in range(3):
+            try:
+                pytime.sleep(0.15)
+                url1 = f"{base_api}/historical-candle/{near_key}/1minute/{end_date}/{start_date}"
+                r1 = requests.get(url1, headers=headers, timeout=10)
+                if r1.status_code == 429:
+                    pytime.sleep(1.5)
+                    continue
+                c1 = r1.json().get("data", dict()).get("candles", list())
+                if c1:
+                    candles.extend(c1)
+                break
+            except Exception:
+                pytime.sleep(0.5)
 
         if candles:
             df_h = pd.DataFrame(candles, columns=["dt", "o", "h", "l", "c", "vol", "oi"])
