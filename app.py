@@ -209,8 +209,8 @@ def fetch_single_symbol(item):
             return sym, df_h
         return sym, None
 
-    hist_dict = dict()
-    with ThreadPoolExecutor(max_workers=2) as executor:
+hist_dict = dict()
+with ThreadPoolExecutor(max_workers=2) as executor:
         results = executor.map(fetch_single_symbol, fut_map_tuple)
         for sym, df_res in results:
             if df_res is not None:
