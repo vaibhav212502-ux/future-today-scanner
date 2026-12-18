@@ -211,10 +211,10 @@ def fetch_single_symbol(item):
 
 hist_dict = dict()
 with ThreadPoolExecutor(max_workers=2) as executor:
-        results = executor.map(fetch_single_symbol, fut_map_tuple)
-        for sym, df_res in results:
-            if df_res is not None:
-                hist_dict[sym] = df_res
+    results = executor.map(fetch_single_symbol, fut_map_tuple)
+    for sym, df_res in results:
+        if df_res is not None:
+            hist_dict[sym] = df_res
  return hist_dict
 
 @st.cache_data(ttl=15)
