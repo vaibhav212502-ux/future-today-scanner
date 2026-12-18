@@ -180,7 +180,7 @@ def get_20d_futures_intraday_history(fut_map_tuple, token):
     end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     start_date = (datetime.now() - timedelta(days=28)).strftime("%Y-%m-%d")
 import time as pytime
-    def fetch_single_symbol(item):
+def fetch_single_symbol(item):
         sym, near_key, hist_key = item
         candles = list()
         for attempt in range(3):
