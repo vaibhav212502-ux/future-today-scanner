@@ -215,7 +215,7 @@ with ThreadPoolExecutor(max_workers=2) as executor:
     for sym, df_res in results:
         if df_res is not None:
             hist_dict[sym] = df_res
- return hist_dict
+    return hist_dict
 
 @st.cache_data(ttl=15)
 def fetch_market_data(mode_selected, token):
