@@ -568,3 +568,8 @@ def render_live_terminal():
             sub_df = pd.DataFrame(slot_rows).sort_values(by="5m Net RVOL Chg", ascending=False).reset_index(drop=True)
 
         if not sub_df.empty:
+            top_5m = sub_df.iloc[0]
+            bot_5m = sub_df.iloc[-1]
+            b1, b2 = st.columns(2)
+            b1.success(f"🚀 *{selected_slot} (5-Min) में सबसे ज़्यादा बढ़ा:* {top_5m['Stock']} ({top_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {top_5m['Net RVOL']:+.2f})")
+            b2.error(f"🔻 *{selected_slot} (5-Min) में सबसे ज़्यादा घटा:* {bot_5m['Stock']} ({bot_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {bot_5m['Net RVOL']:+.2f})")
