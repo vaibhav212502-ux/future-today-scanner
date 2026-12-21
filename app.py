@@ -364,7 +364,7 @@ def fetch_market_data(mode_selected, token):
             "Prev Close": prev_close
         })
     return pd.DataFrame(rows), False, ""
-    def style_table(df):
+def style_table(df):
     num_cols = [c for c in ["% Change", "Fut OI %", "Net RVOL", "5m Net RVOL Chg"] if c in df.columns]
     fmt_dict = {
         "Fut LTP": "₹{:.1f}",
