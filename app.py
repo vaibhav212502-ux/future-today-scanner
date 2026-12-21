@@ -572,5 +572,52 @@ def render_live_terminal():
             bot_5m = sub_df.iloc[-1]
             b1, b2 = st.columns(2)
             b1.success(f"🚀 *{selected_slot} (5-Min) में सबसे ज़्यादा बढ़ा:* {top_5m['Stock']} ({top_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {top_5m['Net RVOL']:+.2f})")
-            b2.error(f"🔻 *{selected_slot} (5-Min) में सबसे ज़्यादा घटा:* {bot_5m['Stock']} ({bot_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {bot_5m['Net RVOL']:+.2f})")
+           sub_df.index = sub_df.index + 1
+
+    col1, col2, col3 = st.columns(3)
+    col1.metric("चुना गया सेक्टर", selected_sector)
+    col2.metric("सेक्टर Avg Net RVOL", f"{sec_info['Avg Net RVOL']:+.2f}")
+    col3.metric("F&O स्टॉक्स स्थिति", f"{sec_info['Up']} ↑  |  {sec_info['Down']} ↓  (कुल {sec_info['Total F&O']})")
+
+    sub_sorted_chart = sub_df.sort_values(by="Net RVOL", ascending=True)
+    bar_colors = ["#00C853" if v >= 0 else "#FF1744" for v in sub_sorted_chart["Net RVOL"]]
+
+    if "OI Action" in sub_sorted_chart.columns:
+        bar_texts = [f"{nr:+.2f} ({pc:+.2f}% | {rv}x | {act})" for nr, pc, rv, act in zip(sub_sorted_chart["Net RVOL"], sub_sorted_chart["% Change"], sub_sorted_chart["Fut RVOL"], sub_sorted_chart["OI Action"])]
+    else:
+        bar_texts = [f"{nr:+.2f} (5m: {d5:+.2f})" for nr, d5 in zip(sub_sorted_chart["Net RVOL"], sub_sorted_chart["5m Net RVOL Chg"])]
+
+    fig_sub = go.Figure(data=[go.Bar(y=sub_sorted_chart["Stock"], x=sub_sorted_chart["Net RVOL"], orientation="h", marker_color=bar_colors, text=bar_texts, textposition="outside")])
+    fig_sub.update_layout(title=f"{selected_sector} — शुद्ध F&O स्टॉक्स ({selected_slot})", xaxis_title="Net RVOL (% Change × Fut RVOL)", height=max(320, len(sub_df) * 28))
+    st.plotly_chart(fig_sub, use_container_width=True)
+
+    st.markdown(f"### 📋 {selected_sector} के शुद्ध F&O स्टॉक्स ({selected_slot})")
+    st.dataframe(style_table(sub_df), use_container_width=True, height=min(600, max(250, len(sub_df) * 38 + 45)))
+
+    other_syms = SECTORS_FNO.get("OTHER_FNO", list())
+    if other_syms:
+        other_df = df_stocks[df_stocks["Stock"].isin(other_syms)].sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
+        if not other_df.empty:
+            other_df = other_df[["Stock", "Fut LTP", "% Change", "Fut RVOL", "Net RVOL"]].copy()
+            other_df.index = other_df.index + 1
+
+            def style_other_table(df_o):
+                def c_val(v):
+                    if isinstance(v, (int, float)):
+                        if v > 0:
+                            return "color: #00C853; font-weight: bold;"
+                        elif v < 0:
+                            return "color: #FF1744; font-weight: bold;"
+                    return ""
+                return df_o.style.map(c_val, subset=["% Change", "Net RVOL"]).format({
+                    "Fut LTP": "₹{:.1f}",
+                    "% Change": "{:+.2f}%",
+                    "Fut RVOL": "{:.2f}x",
+                    "Net RVOL": "{:+.2f}"
+                })
+
+            st.markdown("---")
+            st.subheader(f"📌 अन्य F&O स्टॉक्स (जो ऊपर के 23 सेक्टर्स में शामिल नहीं हैं — कुल {len(other_df)})")
+            st.dataframe(style_other_table(other_df), use_container_width=True, height=min(500, max(220, len(other_df) * 38 + 45)))
+
 render_live_terminal()
