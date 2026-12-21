@@ -572,7 +572,7 @@ def render_live_terminal():
             bot_5m = sub_df.iloc[-1]
             b1, b2 = st.columns(2)
             b1.success(f"🚀 *{selected_slot} (5-Min) में सबसे ज़्यादा बढ़ा:* {top_5m['Stock']} ({top_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {top_5m['Net RVOL']:+.2f})")
-           sub_df.index = sub_df.index + 1
+    sub_df.index = sub_df.index + 1
 
     col1, col2, col3 = st.columns(3)
     col1.metric("चुना गया सेक्टर", selected_sector)
