@@ -585,6 +585,7 @@ def render_live_terminal():
                 b2.error(f"🔻 *{selected_slot} कैंडल (5-Min) में सबसे ज़्यादा घटा:* {bot_5m['Stock']} ({bot_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {bot_5m['Net RVOL']:+.2f})")
             else:
                 b1.success(f"🏆 *09:15 से {selected_slot} कैंडल तक सबसे मज़बूत (Top Net RVOL):* {top_5m['Stock']} (कुल Net RVOL: {top_5m['Net RVOL']:+.2f} | इस 5m में: {top_5m['5m Net RVOL Chg']:+.2f})")
+                b2.error(f"📉 *09:15 से {selected_slot} कैंडल तक सबसे कमज़ोर (Lowest Net RVOL):* {bot_5m['Stock']} (कुल Net RVOL: {bot_5m['Net RVOL']:+.2f} | इस 5m में: {bot_5m['5m Net RVOL Chg']:+.2f})")
     sub_df.index = sub_df.index + 1
 
     col1, col2, col3 = st.columns(3)
