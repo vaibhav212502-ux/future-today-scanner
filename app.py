@@ -510,7 +510,7 @@ def render_live_terminal():
             horizontal=True,
             key="time_calc_mode"
         )
-        slot_h, slot_m = map(int, selected_slot.split(":"))
+         slot_h, slot_m = map(int, selected_slot.split(":"))
         candle_open_dt = datetime(2000, 1, 1, slot_h, slot_m)
         candle_close_dt = candle_open_dt + timedelta(minutes=5)
         t_start = candle_open_dt.time()
