@@ -531,7 +531,7 @@ def render_live_terminal():
                     "5m Net RVOL Chg": delta_nr
                 })
             sub_df = pd.DataFrame(slot_rows)
-        else:
+          else:
             fut_map = get_upstox_futures_map()
             valid_sub = [s for s in sec_symbols if s in fut_map]
             fut_tuple = tuple((s, fut_map[s]["near_key"], fut_map[s]["hist_key"]) for s in valid_sub)
