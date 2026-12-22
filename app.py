@@ -516,7 +516,7 @@ def render_live_terminal():
          t_start = candle_open_dt.time()
          t_end = candle_close_dt.time()
 
-        if is_demo:
+         if is_demo:
             np.random.seed(slot_h * 100 + slot_m)
             slot_rows = list()
             for _, r in sub_base.iterrows():
