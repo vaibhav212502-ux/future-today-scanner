@@ -402,8 +402,8 @@ def style_table(df):
 
 def get_elapsed_5min_slots(ist_now, is_demo):
     slots = list()
-    start_dt = ist_now.replace(hour=9, minute=20, second=0, microsecond=0)
-    end_limit = ist_now.replace(hour=15, minute=30, second=0, microsecond=0)
+    start_dt = ist_now.replace(hour=9, minute=15, second=0, microsecond=0)
+    end_limit = ist_now.replace(hour=15, minute=25, second=0, microsecond=0)
     if is_demo or ist_now.time() > time(15, 30) or ist_now.time() < time(9, 15):
         curr = start_dt
         while curr <= end_limit:
@@ -411,7 +411,7 @@ def get_elapsed_5min_slots(ist_now, is_demo):
             curr += timedelta(minutes=5)
     else:
         curr = start_dt
-        while curr <= ist_now and curr <= end_limit:
+        while (curr + timedelta(minutes=5)) <= ist_now and curr <= end_limit:
             slots.append(curr.strftime("%H:%M"))
             curr += timedelta(minutes=5)
     return list(reversed(slots))
@@ -487,7 +487,7 @@ def render_live_terminal():
     with c_sel2:
         elapsed_slots = get_elapsed_5min_slots(ist_now, is_demo)
         time_options = ["🔴 LIVE (अभी का लाइव)"] + elapsed_slots
-        selected_slot = st.selectbox("2️⃣ 5-मिनट टाइम स्लॉट चुनें (बीते हुए स्लॉट्स):", options=time_options, index=0, key="slot_selector")
+        selected_slot = st.selectbox("2️⃣ कैंडल टाइम चुनें (TradingView चार्ट के अनुसार):", options=time_options, index=0, key="slot_selector")
 
     sec_info = df_sectors[df_sectors["Sector"] == selected_sector].iloc[0]
     sec_symbols = SECTORS_FNO[selected_sector]
@@ -500,10 +500,17 @@ def render_live_terminal():
         display_cols = ["Stock", "Fut LTP", "% Change", "Fut RVOL", "Fut OI %", "OI Action", "Net RVOL", "First #1 Time", "Last Time"]
         sub_df = sub_df[display_cols]
     else:
+        time_mode = st.radio(
+            "📊 तुलना का तरीका चुनें:",
+            ["सिर्फ उस 5-मिनट कैंडल का बदलाव", "09:15 से उस समय तक का कुल Net RVOL"],
+            horizontal=True,
+            key="time_calc_mode"
+        )
         slot_h, slot_m = map(int, selected_slot.split(":"))
-        t_curr = time(slot_h, slot_m)
-        prev_dt = datetime(2000, 1, 1, slot_h, slot_m) - timedelta(minutes=5)
-        t_prev = prev_dt.time()
+        candle_open_dt = datetime(2000, 1, 1, slot_h, slot_m)
+        candle_close_dt = candle_open_dt + timedelta(minutes=5)
+        t_start = candle_open_dt.time()
+        t_end = candle_close_dt.time()
 
         if is_demo:
             np.random.seed(slot_h * 100 + slot_m)
@@ -519,7 +526,8 @@ def render_live_terminal():
                     "Net RVOL": slot_nr,
                     "5m Net RVOL Chg": delta_nr
                 })
-            sub_df = pd.DataFrame(slot_rows).sort_values(by="5m Net RVOL Chg", ascending=False).reset_index(drop=True)
+            sort_col = "5m Net RVOL Chg" if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव" else "Net RVOL"
+            sub_df = pd.DataFrame(slot_rows).sort_values(by=sort_col, ascending=False).reset_index(drop=True)
         else:
             fut_map = get_upstox_futures_map()
             valid_sub = [s for s in sec_symbols if s in fut_map]
@@ -529,7 +537,7 @@ def render_live_terminal():
             today_1m_map = get_today_intraday_1min_candles(today_tuple, access_token)
 
             def calc_nr_at_time(sym, p_close, target_t):
-                if target_t < time(9, 15):
+                if target_t <= time(9, 15):
                     return 0.0, 0.0, 0.0, 0.0
                 df_t = today_1m_map.get(sym)
                 df_h = hist_20d_map.get(sym)
@@ -553,9 +561,9 @@ def render_live_terminal():
             slot_rows = list()
             for _, r in sub_base.iterrows():
                 sym = r["Stock"]
-                p_close = r["Prev Close"]
-                ltp_c, pct_c, rvol_c, nr_c = calc_nr_at_time(sym, p_close, t_curr)
-                _, _, _, nr_p = calc_nr_at_time(sym, p_close, t_prev)
+                p_close = r.get("Prev Close", r["Fut LTP"])
+                ltp_c, pct_c, rvol_c, nr_c = calc_nr_at_time(sym, p_close, t_end)
+                _, _, _, nr_p = calc_nr_at_time(sym, p_close, t_start)
                 delta_5m = round(nr_c - nr_p, 2)
                 slot_rows.append({
                     "Stock": sym,
@@ -565,14 +573,18 @@ def render_live_terminal():
                     "Net RVOL": nr_c,
                     "5m Net RVOL Chg": delta_5m
                 })
-            sub_df = pd.DataFrame(slot_rows).sort_values(by="5m Net RVOL Chg", ascending=False).reset_index(drop=True)
+            sort_col = "5m Net RVOL Chg" if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव" else "Net RVOL"
+            sub_df = pd.DataFrame(slot_rows).sort_values(by=sort_col, ascending=False).reset_index(drop=True)
 
         if not sub_df.empty:
             top_5m = sub_df.iloc[0]
             bot_5m = sub_df.iloc[-1]
             b1, b2 = st.columns(2)
-            b1.success(f"🚀 *{selected_slot} (5-Min) में सबसे ज़्यादा बढ़ा:* {top_5m['Stock']} ({top_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {top_5m['Net RVOL']:+.2f})")
-            b2.error(f"🔻 *{selected_slot} (5-Min) में सबसे ज़्यादा घटा:* {bot_5m['Stock']} ({bot_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {bot_5m['Net RVOL']:+.2f})")
+            if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव":
+                b1.success(f"🚀 *{selected_slot} कैंडल (5-Min) में सबसे ज़्यादा बढ़ा:* {top_5m['Stock']} ({top_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {top_5m['Net RVOL']:+.2f})")
+                b2.error(f"🔻 *{selected_slot} कैंडल (5-Min) में सबसे ज़्यादा घटा:* {bot_5m['Stock']} ({bot_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {bot_5m['Net RVOL']:+.2f})")
+            else:
+                b1.success(f"🏆 *09:15 से {selected_slot} कैंडल तक सबसे मज़बूत (Top Net RVOL):* {top_5m['Stock']} (कुल Net RVOL: {top_5m['Net RVOL']:+.2f} | इस 5m में: {top_5m['5m Net RVOL Chg']:+.2f})")
     sub_df.index = sub_df.index + 1
 
     col1, col2, col3 = st.columns(3)
