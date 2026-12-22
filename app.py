@@ -500,7 +500,7 @@ def render_live_terminal():
         display_cols = ["Stock", "Fut LTP", "% Change", "Fut RVOL", "Fut OI %", "OI Action", "Net RVOL", "First #1 Time", "Last Time"]
         sub_df = sub_df[display_cols]
     else:
-  time_mode = st.radio(
+time_mode = st.radio(
             "📊 तुलना का तरीका चुनें:",
             [
                 "सिर्फ उस 5-मिनट कैंडल का बदलाव",
