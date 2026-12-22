@@ -511,10 +511,10 @@ def render_live_terminal():
             key="time_calc_mode"
         )
          slot_h, slot_m = map(int, selected_slot.split(":"))
-        candle_open_dt = datetime(2000, 1, 1, slot_h, slot_m)
-        candle_close_dt = candle_open_dt + timedelta(minutes=5)
-        t_start = candle_open_dt.time()
-        t_end = candle_close_dt.time()
+         candle_open_dt = datetime(2000, 1, 1, slot_h, slot_m)
+         candle_close_dt = candle_open_dt + timedelta(minutes=5)
+         t_start = candle_open_dt.time()
+         t_end = candle_close_dt.time()
 
         if is_demo:
             np.random.seed(slot_h * 100 + slot_m)
