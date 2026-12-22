@@ -500,9 +500,13 @@ def render_live_terminal():
         display_cols = ["Stock", "Fut LTP", "% Change", "Fut RVOL", "Fut OI %", "OI Action", "Net RVOL", "First #1 Time", "Last Time"]
         sub_df = sub_df[display_cols]
     else:
-        time_mode = st.radio(
+  time_mode = st.radio(
             "📊 तुलना का तरीका चुनें:",
-            ["सिर्फ उस 5-मिनट कैंडल का बदलाव", "09:15 से उस समय तक का कुल Net RVOL"],
+            [
+                "सिर्फ उस 5-मिनट कैंडल का बदलाव",
+                "09:15 से उस समय तक का कुल Net RVOL",
+                "🔥 डबल कन्फ़र्मेशन (सुबह से लीडर + ताज़ा 5m तेज़)"
+            ],
             horizontal=True,
             key="time_calc_mode"
         )
@@ -526,8 +530,7 @@ def render_live_terminal():
                     "Net RVOL": slot_nr,
                     "5m Net RVOL Chg": delta_nr
                 })
-            sort_col = "5m Net RVOL Chg" if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव" else "Net RVOL"
-            sub_df = pd.DataFrame(slot_rows).sort_values(by=sort_col, ascending=False).reset_index(drop=True)
+            sub_df = pd.DataFrame(slot_rows)
         else:
             fut_map = get_upstox_futures_map()
             valid_sub = [s for s in sec_symbols if s in fut_map]
@@ -573,19 +576,34 @@ def render_live_terminal():
                     "Net RVOL": nr_c,
                     "5m Net RVOL Chg": delta_5m
                 })
-            sort_col = "5m Net RVOL Chg" if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव" else "Net RVOL"
-            sub_df = pd.DataFrame(slot_rows).sort_values(by=sort_col, ascending=False).reset_index(drop=True)
+            sub_df = pd.DataFrame(slot_rows)
 
         if not sub_df.empty:
-            top_5m = sub_df.iloc[0]
-            bot_5m = sub_df.iloc[-1]
-            b1, b2 = st.columns(2)
             if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव":
+                sub_df = sub_df.sort_values(by="5m Net RVOL Chg", ascending=False).reset_index(drop=True)
+                top_5m = sub_df.iloc[0]
+                bot_5m = sub_df.iloc[-1]
+                b1, b2 = st.columns(2)
                 b1.success(f"🚀 *{selected_slot} कैंडल (5-Min) में सबसे ज़्यादा बढ़ा:* {top_5m['Stock']} ({top_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {top_5m['Net RVOL']:+.2f})")
                 b2.error(f"🔻 *{selected_slot} कैंडल (5-Min) में सबसे ज़्यादा घटा:* {bot_5m['Stock']} ({bot_5m['5m Net RVOL Chg']:+.2f} बदलाव | कुल Net RVOL: {bot_5m['Net RVOL']:+.2f})")
-            else:
+            elif time_mode == "09:15 से उस समय तक का कुल Net RVOL":
+                sub_df = sub_df.sort_values(by="Net RVOL", ascending=False).reset_index(drop=True)
+                top_5m = sub_df.iloc[0]
+                bot_5m = sub_df.iloc[-1]
+                b1, b2 = st.columns(2)
                 b1.success(f"🏆 *09:15 से {selected_slot} कैंडल तक सबसे मज़बूत (Top Net RVOL):* {top_5m['Stock']} (कुल Net RVOL: {top_5m['Net RVOL']:+.2f} | इस 5m में: {top_5m['5m Net RVOL Chg']:+.2f})")
                 b2.error(f"📉 *09:15 से {selected_slot} कैंडल तक सबसे कमज़ोर (Lowest Net RVOL):* {bot_5m['Stock']} (कुल Net RVOL: {bot_5m['Net RVOL']:+.2f} | इस 5m में: {bot_5m['5m Net RVOL Chg']:+.2f})")
+            else:
+                sub_df["Combo Rank Score"] = (
+                    sub_df["Net RVOL"].rank(ascending=True) + sub_df["5m Net RVOL Chg"].rank(ascending=True)
+                )
+                sub_df = sub_df.sort_values(by=["Combo Rank Score", "5m Net RVOL Chg"], ascending=False).reset_index(drop=True)
+                sub_df = sub_df.drop(columns=["Combo Rank Score"])
+                top_5m = sub_df.iloc[0]
+                bot_5m = sub_df.iloc[-1]
+                b1, b2 = st.columns(2)
+                b1.success(f"🔥 *डबल कन्फ़र्मेशन लीडर ({selected_slot}):* {top_5m['Stock']} (कुल Net RVOL: {top_5m['Net RVOL']:+.2f} + इस 5m में: {top_5m['5m Net RVOL Chg']:+.2f})")
+                b2.error(f"🧊 *डबल कन्फ़र्मेशन सबसे कमज़ोर ({selected_slot}):* {bot_5m['Stock']} (कुल Net RVOL: {bot_5m['Net RVOL']:+.2f} + इस 5m में: {bot_5m['5m Net RVOL Chg']:+.2f})")
     sub_df.index = sub_df.index + 1
 
     col1, col2, col3 = st.columns(3)
