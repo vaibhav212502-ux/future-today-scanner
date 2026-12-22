@@ -578,7 +578,7 @@ def render_live_terminal():
                 })
             sub_df = pd.DataFrame(slot_rows)
 
-        if not sub_df.empty:
+         if not sub_df.empty:
             if time_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव":
                 sub_df = sub_df.sort_values(by="5m Net RVOL Chg", ascending=False).reset_index(drop=True)
                 top_5m = sub_df.iloc[0]
