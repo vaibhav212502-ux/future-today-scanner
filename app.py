@@ -259,7 +259,7 @@ def get_nearest_hist_avg(avg_dict, hhmm_str):
     keys = sorted(avg_dict.keys())
     le_keys = [k for k in keys if k <= hhmm_str]
     return avg_dict[le_keys[-1]] if le_keys else avg_dict[keys[0]]
-    def generate_demo_data():
+  def generate_demo_data():
     rng = np.random.default_rng(42)
     all_syms = sorted(list({s for sl in SECTORS_FNO.values() for s in sl} | {"LTF", "POLICYBZR", "GMRAIRPORT", "KAYNES", "PAYTM", "IDEA", "WAAREEENER", "FORCEMOT"}))
     sec_bias = {"PVT BANK": 1.6, "BANKNIFTY": 1.2, "FINNIFTY": 0.9, "METAL": 0.6, "IT": -1.8, "REALTY": -1.4, "AUTO": -0.8}
@@ -288,18 +288,13 @@ def get_nearest_hist_avg(avg_dict, hhmm_str):
             act = "Short Buildup"
         else:
             act = "Long Unwinding"
-        rows.append({
-            "Symbol": sym, "Cash Open": c_open, "Cash LTP": c_ltp,
-            "% Chg (Open)": pct, "Cash RVOL": rvol, "Net RVOL": nrvol,
-            "Fut OI %": oi_pct, "OI Action": act, "_turnover": c_ltp * float(rng.uniform(1e5, 9e6))
-        })
+        rows.append({"Symbol": sym, "Cash Open": c_open, "Cash LTP": c_ltp, "% Chg (Open)": pct, "Cash RVOL": rvol, "Net RVOL": nrvol, "Fut OI %": oi_pct, "OI Action": act, "_turnover": c_ltp * float(rng.uniform(1e5, 9e6))})
         steps = rng.normal(pct / len(times), 0.08, size=len(times))
         closes = c_open * (1 + np.cumsum(steps) / 100.0)
         vols = rng.integers(1000, 15000, size=len(times))
         demo_intraday[sym] = pd.DataFrame({"hhmm": times, "c": closes, "cum_v": np.cumsum(vols)})
     return pd.DataFrame(rows), demo_intraday
-
-def render_dashboard():
+      def render_dashboard():
     now_ist = get_ist_now()
     mkt_live = is_market_open(now_ist) if data_mode == "🔴 Live Upstox API" else False
 
@@ -314,17 +309,11 @@ def render_dashboard():
             st.warning(f"🔒 मार्केट बंद (3:30 PM Auto-Freeze डेटा) — समय: {now_ist.strftime('%H:%M:%S')} IST")
 
         valid_fno, cash_key_map, fut_key_map, _ = get_upstox_instruments()
-        cash_20d_profile, fallback_intraday = build_cash_20d_profile(
-            tuple(valid_fno), tuple(cash_key_map.items()), now_ist.strftime("%Y-%m-%d"), access_token[:10]
-        )
-
+        cash_20d_profile, fallback_intraday = build_cash_20d_profile(tuple(valid_fno), tuple(cash_key_map.items()), now_ist.strftime("%Y-%m-%d"), access_token[:10])
         cash_quotes = fetch_live_quotes([cash_key_map[s] for s in valid_fno])
         fut_quotes = fetch_live_quotes([fut_key_map[s] for s in valid_fno])
         cur_hhmm = now_ist.strftime("%H:%M") if mkt_live else "15:29"
-        if cur_hhmm < "09:15":
-            cur_hhmm = "09:15"
-        elif cur_hhmm > "15:29":
-            cur_hhmm = "15:29"
+        cur_hhmm = "09:15" if cur_hhmm < "09:15" else ("15:29" if cur_hhmm > "15:29" else cur_hhmm)
 
         rows = []
         for sym in valid_fno:
@@ -346,47 +335,21 @@ def render_dashboard():
             if prev_oi <= 0:
                 prev_oi = float(fq.get("oi_day_low", 0.0) or 0.0)
             fut_oi_pct = ((curr_oi - prev_oi) / prev_oi * 100.0) if prev_oi > 0 else 0.0
-
-            if pct_from_open > 0 and fut_oi_pct > 0:
-                oi_action = "Long Buildup"
-            elif pct_from_open > 0:
-                oi_action = "Short Covering"
-            elif pct_from_open < 0 and fut_oi_pct > 0:
-                oi_action = "Short Buildup"
-            elif pct_from_open < 0:
-                oi_action = "Long Unwinding"
-            else:
-                oi_action = "Neutral"
-
-            rows.append({
-                "Symbol": sym, "Cash Open": round(cash_open, 2), "Cash LTP": round(cash_ltp, 2),
-                "% Chg (Open)": round(pct_from_open, 2), "Cash RVOL": round(cash_rvol, 2),
-                "Net RVOL": round(net_rvol, 2), "Fut OI %": round(fut_oi_pct, 2),
-                "OI Action": oi_action, "_turnover": cash_ltp * cash_vol
-            })
+            oi_action = "Long Buildup" if (pct_from_open > 0 and fut_oi_pct > 0) else ("Short Covering" if pct_from_open > 0 else ("Short Buildup" if (pct_from_open < 0 and fut_oi_pct > 0) else ("Long Unwinding" if pct_from_open < 0 else "Neutral")))
+            rows.append({"Symbol": sym, "Cash Open": round(cash_open, 2), "Cash LTP": round(cash_ltp, 2), "% Chg (Open)": round(pct_from_open, 2), "Cash RVOL": round(cash_rvol, 2), "Net RVOL": round(net_rvol, 2), "Fut OI %": round(fut_oi_pct, 2), "OI Action": oi_action, "_turnover": cash_ltp * cash_vol})
         df_live = pd.DataFrame(rows)
-
-    sector_stats = []
+        sector_stats = []
     sector_fno_clean = {}
     valid_set = set(df_live["Symbol"])
     for sec, sym_list in SECTORS_FNO.items():
         clean_syms = [s for s in sym_list if s in valid_set]
         sector_fno_clean[sec] = clean_syms
         sub = df_live[df_live["Symbol"].isin(clean_syms)]
-        sector_stats.append({
-            "Sector": sec,
-            "Avg Net RVOL": round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0,
-            "Avg % Chg": round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0,
-            "Count": len(clean_syms)
-        })
+        sector_stats.append({"Sector": sec, "Avg Net RVOL": round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0, "Avg % Chg": round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0, "Count": len(clean_syms)})
 
     sec_df = pd.DataFrame(sector_stats).sort_values("Avg Net RVOL", ascending=False).reset_index(drop=True)
     st.subheader(f"📊 सभी {len(sec_df)} सेक्टर्स रैंकिंग (Today Open से Cash Net RVOL के आधार पर)")
-    fig_bar = go.Figure(go.Bar(
-        x=sec_df["Sector"], y=sec_df["Avg Net RVOL"],
-        marker_color=["#00C853" if x >= 0 else "#FF1744" for x in sec_df["Avg Net RVOL"]],
-        text=sec_df["Avg Net RVOL"].apply(lambda v: f"{v:+.2f}x"), textposition="outside"
-    ))
+    fig_bar = go.Figure(go.Bar(x=sec_df["Sector"], y=sec_df["Avg Net RVOL"], marker_color=["#00C853" if x >= 0 else "#FF1744" for x in sec_df["Avg Net RVOL"]], text=sec_df["Avg Net RVOL"].apply(lambda v: f"{v:+.2f}x"), textposition="outside"))
     fig_bar.update_layout(height=360, margin=dict(l=10, r=10, t=25, b=40), plot_bgcolor="#131722", paper_bgcolor="#131722", font=dict(color="#E0E0E0"), xaxis_tickangle=-35)
     st.plotly_chart(fig_bar, use_container_width=True)
     st.divider()
@@ -442,3 +405,85 @@ def render_dashboard():
         for _, r in sub_sec.iterrows():
             sym = r["Symbol"]
             cdf = intraday_map.get(sym, pd.DataFrame())
+            c_open, c_price, c_rvol, cum_nrvol, prev_nrvol = r["Cash Open"], r["Cash LTP"], 1.0, 0.0, 0.0
+            if not cdf.empty:
+                sub_c = cdf[cdf["hhmm"] <= slot_end_str]
+                if not sub_c.empty:
+                    lr = sub_c.iloc[-1]
+                    c_price, c_vol = float(lr["c"]), float(lr["cum_v"])
+                    pct_o = ((c_price - c_open) / c_open * 100.0) if c_open > 0 else 0.0
+                    h_avg = get_nearest_hist_avg(cash_20d_profile.get(sym, {}), slot_end_str)
+                    c_rvol = (c_vol / h_avg) if h_avg > 0 else r["Cash RVOL"]
+                    cum_nrvol = pct_o * c_rvol
+                if selected_slot > "09:15":
+                    sub_p = cdf[cdf["hhmm"] <= prev_end_str]
+                    if not sub_p.empty:
+                        pr = sub_p.iloc[-1]
+                        p_price, p_vol = float(pr["c"]), float(pr["cum_v"])
+                        p_pct = ((p_price - c_open) / c_open * 100.0) if c_open > 0 else 0.0
+                        p_avg = get_nearest_hist_avg(cash_20d_profile.get(sym, {}), prev_end_str)
+                        p_rvol = (p_vol / p_avg) if p_avg > 0 else r["Cash RVOL"]
+                        prev_nrvol = p_pct * p_rvol
+            slot_rows.append({"Symbol": sym, "Cash Open": c_open, "Slot Price": round(c_price, 2), "% Chg (Open)": round(((c_price - c_open) / c_open * 100.0) if c_open > 0 else 0.0, 2), "Cash RVOL": round(c_rvol, 2), "Net RVOL": round(cum_nrvol, 2), "5m Net RVOL Chg": round(cum_nrvol - prev_nrvol, 2), "Weightage %": r["Weightage %"], "Fut OI %": r["Fut OI %"], "OI Action": r["OI Action"]})
+        sdf = pd.DataFrame(slot_rows)
+        if radio_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव":
+            sdf = sdf.sort_values("5m Net RVOL Chg", ascending=False).reset_index(drop=True)
+        elif radio_mode == "09:15 से उस समय तक का कुल Net RVOL":
+            sdf = sdf.sort_values("Net RVOL", ascending=False).reset_index(drop=True)
+        else:
+            sdf["Combo"] = sdf["Net RVOL"].rank(ascending=True) + sdf["5m Net RVOL Chg"].rank(ascending=True)
+            sdf = sdf.sort_values(["Combo", "5m Net RVOL Chg"], ascending=[False, False]).reset_index(drop=True).drop(columns=["Combo"])
+        st.dataframe(style_table(sdf[["Symbol", "Cash Open", "Slot Price", "% Chg (Open)", "Cash RVOL", "Net RVOL", "5m Net RVOL Chg", "Weightage %", "Fut OI %", "OI Action"]]), use_container_width=True, height=420)
+
+    st.divider()
+    all_sector_syms = {s for sl in sector_fno_clean.values() for s in sl}
+    other_df = df_live[~df_live["Symbol"].isin(all_sector_syms)].sort_values("Net RVOL", ascending=False).reset_index(drop=True)
+    st.subheader(f"📦 अन्य F&O स्टॉक्स — जो किसी भी 23 सेक्टर में नहीं आते ({len(other_df)} स्टॉक्स)")
+    st.dataframe(style_table(other_df[["Symbol", "Cash Open", "Cash LTP", "% Chg (Open)", "Cash RVOL", "Net RVOL", "Fut OI %", "OI Action"]]), use_container_width=True, height=340)
+
+    st.divider()
+    st.subheader("🕸️ Sector Correlation — साथ चलने वाले और उल्टे चलने वाले सेक्टर्स (0.45+ Strong Links)")
+    c_mode1, c_mode2 = st.columns([1.2, 2.8])
+    with c_mode1:
+        corr_mode = st.radio("Correlation मोड:", ["vs Nifty (शुद्ध रिश्तेदारी)", "Raw (सीधी चाल)"], horizontal=True)
+    with c_mode2:
+        min_corr = st.slider("न्यूनतम Correlation फ़िल्टर (डिफ़ॉल्ट 0.45):", 0.30, 0.80, 0.45, 0.05)
+
+    sec_names = sec_df["Sector"].tolist()
+    sec_pct_map = dict(zip(sec_df["Sector"], sec_df["Avg % Chg"]))
+    rep_syms = sorted(list({sector_fno_clean[s][0] for s in sec_names if len(sector_fno_clean.get(s, [])) > 0}))
+    if data_mode == "🔴 Live Upstox API":
+        _, cash_key_map, _, _ = get_upstox_instruments()
+        rep_intraday = fetch_today_intraday_cash(tuple(rep_syms), tuple(cash_key_map.items()), int(time.time() // 30) if mkt_live else 0)
+        if not rep_intraday:
+            rep_intraday = fallback_intraday
+    else:
+        rep_intraday = fallback_intraday
+
+    ret_dict = {}
+    for sec in sec_names:
+        s_list = sector_fno_clean.get(sec, [])
+        if s_list:
+            cdf = rep_intraday.get(s_list[0], pd.DataFrame())
+            if not cdf.empty and len(cdf) >= 10:
+                ret_dict[sec] = cdf.iloc[::5]["c"].pct_change().fillna(0.0).values
+
+    valid_secs = [s for s in sec_names if s in ret_dict]
+    links = []
+    if len(valid_secs) >= 4:
+        min_len = min(len(ret_dict[s]) for s in valid_secs)
+        if min_len >= 3:
+            mat = pd.DataFrame({s: ret_dict[s][-min_len:] for s in valid_secs})
+            if corr_mode.startswith("vs Nifty") and "NIFTY" in mat.columns:
+                n_col = mat["NIFTY"].values
+                for c in mat.columns:
+                    if c != "NIFTY":
+                        mat[c] = mat[c].values - n_col
+            corr_mat = mat.corr().fillna(0.0)
+            for i in range(len(valid_secs)):
+                for j in range(i + 1, len(valid_secs)):
+                    val = float(corr_mat.loc[valid_secs[i], valid_secs[j]])
+                    if abs(val) >= min_corr and not math.isnan(val):
+                        links.append((valid_secs[i], valid_secs[j], round(val, 2)))
+
+    links = sorted(links, key=lambda x: abs(x[2]), reverse=True)[:36]
