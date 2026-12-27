@@ -294,7 +294,7 @@ def generate_demo_data():
         vols = rng.integers(1000, 15000, size=len(times))
         demo_intraday[sym] = pd.DataFrame({"hhmm": times, "c": closes, "cum_v": np.cumsum(vols)})
     return pd.DataFrame(rows), demo_intraday
-      def render_dashboard():
+def render_dashboard():
     now_ist = get_ist_now()
     mkt_live = is_market_open(now_ist) if data_mode == "🔴 Live Upstox API" else False
 
