@@ -259,7 +259,7 @@ def get_nearest_hist_avg(avg_dict, hhmm_str):
     keys = sorted(avg_dict.keys())
     le_keys = [k for k in keys if k <= hhmm_str]
     return avg_dict[le_keys[-1]] if le_keys else avg_dict[keys[0]]
-  def generate_demo_data():
+def generate_demo_data():
     rng = np.random.default_rng(42)
     all_syms = sorted(list({s for sl in SECTORS_FNO.values() for s in sl} | {"LTF", "POLICYBZR", "GMRAIRPORT", "KAYNES", "PAYTM", "IDEA", "WAAREEENER", "FORCEMOT"}))
     sec_bias = {"PVT BANK": 1.6, "BANKNIFTY": 1.2, "FINNIFTY": 0.9, "METAL": 0.6, "IT": -1.8, "REALTY": -1.4, "AUTO": -0.8}
