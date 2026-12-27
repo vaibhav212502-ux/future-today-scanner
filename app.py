@@ -476,7 +476,7 @@ else:
             sdf = sdf.sort_values(["Combo", "5m Net RVOL Chg"], ascending=[False, False]).reset_index(drop=True).drop(columns=["Combo"])
         disp_cols = ["Symbol", "Cash Open", "Slot Price", "% Chg (Open)", "Cash RVOL", "Net RVOL", "5m Net RVOL Chg", "Weightage %", "Fut OI %", "OI Action"]
         st.dataframe(style_table(sdf[disp_cols]), use_container_width=True, height=420)
-  st.divider()
+st.divider()
     all_sector_syms = set()
     for s_list in sector_fno_clean.values():
         all_sector_syms.update(s_list)
