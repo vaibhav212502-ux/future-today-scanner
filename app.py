@@ -320,7 +320,7 @@ def compute_live_snapshot(freeze_ts=None):
         })
     return pd.DataFrame(rows)
     def render_dashboard():
-    mkt_live = is_market_open(now_ist)
+        mkt_live = is_market_open(now_ist)
     if mkt_live:
         st.success(f"🟢 LIVE मार्केट चालू (शुद्ध कैश + Today Open से गणना) — समय: {now_ist.strftime('%H:%M:%S')} IST")
     else:
