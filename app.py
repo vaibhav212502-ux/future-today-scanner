@@ -316,7 +316,7 @@ def compute_live_snapshot(freeze_ts=None):
             "_turnover": turnover_val
         })
     return pd.DataFrame(rows)
-    def render_dashboard():
+  def render_dashboard():
     mkt_live = is_market_open(now_ist)
     if mkt_live:
         st.success(f"🟢 LIVE मार्केट चालू (शुद्ध कैश + Today Open से गणना) — समय: {now_ist.strftime('%H:%M:%S')} IST")
@@ -363,10 +363,8 @@ def compute_live_snapshot(freeze_ts=None):
         xaxis_tickangle=-35
     )
     st.plotly_chart(fig_bar, use_container_width=True)
-
     st.divider()
-
-    col_s1, col_s2 = st.columns([1.2, 2.8])
+      col_s1, col_s2 = st.columns([1.2, 2.8])
     with col_s1:
         selected_sector = st.selectbox("🔍 सेक्टर चुनें:", sec_df["Sector"].tolist(), index=0)
 
@@ -414,8 +412,7 @@ def compute_live_snapshot(freeze_ts=None):
         if "OI Action" in df_show.columns:
             styler = styler.map(color_oi, subset=["OI Action"])
         return styler
-
-    if selected_slot == "🔴 LIVE (अभी तक का कुल)":
+        if selected_slot == "🔴 LIVE (अभी तक का कुल)":
         sub_sec = sub_sec.sort_values("Net RVOL", ascending=False).reset_index(drop=True)
         disp_cols = ["Symbol", "Cash Open", "Cash LTP", "% Chg (Open)", "Cash RVOL", "Net RVOL", "Weightage %", "Fut OI %", "OI Action"]
         st.markdown(f"### 📋 {selected_sector} सेक्टर के सभी {len(sub_sec)} F&O स्टॉक्स (Net RVOL के अनुसार रैंक)")
@@ -499,8 +496,7 @@ def compute_live_snapshot(freeze_ts=None):
 
         disp_cols = ["Symbol", "Cash Open", "Slot Price", "% Chg (Open)", "Cash RVOL", "Net RVOL", "5m Net RVOL Chg", "Weightage %", "Fut OI %", "OI Action"]
         st.dataframe(style_table(sdf[disp_cols]), use_container_width=True, height=420)
-
-    st.divider()
+        st.divider()
 
     all_sector_syms = set()
     for s_list in sector_fno_clean.values():
@@ -533,3 +529,102 @@ def compute_live_snapshot(freeze_ts=None):
         s_list = sector_fno_clean.get(sec, list())
         if not s_list:
             continue
+        rep = s_list[0]
+        cdf = rep_intraday.get(rep, pd.DataFrame())
+        if not cdf.empty and len(cdf) >= 10:
+            cdf_5m = cdf.iloc[::5].copy()
+            r_ser = cdf_5m["c"].pct_change().fillna(0.0).values
+            ret_dict[sec] = r_ser
+
+    valid_secs = [s for s in sec_names if s in ret_dict]
+    links = list()
+    if len(valid_secs) >= 4:
+        min_len = min(len(ret_dict[s]) for s in valid_secs)
+        if min_len >= 3:
+            mat = pd.DataFrame({s: ret_dict[s][-min_len:] for s in valid_secs})
+            if corr_mode.startswith("vs Nifty") and "NIFTY" in mat.columns:
+                n_col = mat["NIFTY"].values
+                for c in mat.columns:
+                    if c != "NIFTY":
+                        mat[c] = mat[c].values - n_col
+            corr_mat = mat.corr().fillna(0.0)
+
+            for i in range(len(valid_secs)):
+                for j in range(i + 1, len(valid_secs)):
+                    s1 = valid_secs[i]
+                    s2 = valid_secs[j]
+                    val = float(corr_mat.loc[s1, s2])
+                    if abs(val) >= min_corr and not math.isnan(val):
+                        links.append((s1, s2, round(val, 2)))
+
+    links = sorted(links, key=lambda x: abs(x[2]), reverse=True)[:36]
+
+    n_nodes = len(sec_names)
+    angles = np.linspace(0, 2 * np.pi, n_nodes, endpoint=False)
+    node_x = np.cos(angles)
+    node_y = np.sin(angles)
+    pos_map = {sec_names[i]: (node_x[i], node_y[i], angles[i]) for i in range(n_nodes)}
+
+    fig_chord = go.Figure()
+    for s1, s2, val in links:
+        if s1 not in pos_map or s2 not in pos_map:
+            continue
+        x0, y0, _ = pos_map[s1]
+        x1, y1, _ = pos_map[s2]
+        t_vals = np.linspace(0, 1, 25)
+        bx = (1 - t_vals) * 2 * x0 + 2 * (1 - t_vals) * t_vals * 0.0 + t_vals * 2 * x1
+        by = (1 - t_vals) * 2 * y0 + 2 * (1 - t_vals) * t_vals * 0.0 + t_vals * 2 * y1
+        line_col = "rgba(41, 121, 255, 0.55)" if val > 0 else "rgba(255, 110, 64, 0.60)"
+        w_px = max(1.5, abs(val) * 6.0)
+        fig_chord.add_trace(go.Scatter(
+            x=bx, y=by, mode="lines",
+            line=dict(color=line_col, width=w_px),
+            hoverinfo="text",
+            text=f"{s1} ↔️ {s2}: {val:+.2f}",
+            showlegend=False
+        ))
+
+    node_labels = [f"{s} ({sec_pct_map.get(s, 0.0):+.2f}%)" for s in sec_names]
+    node_colors = ["#00C853" if sec_pct_map.get(s, 0.0) >= 0 else "#FF5252" for s in sec_names]
+    fig_chord.add_trace(go.Scatter(
+        x=node_x, y=node_y, mode="markers+text",
+        marker=dict(size=14, color=node_colors, line=dict(width=1.5, color="#FFFFFF")),
+        text=node_labels,
+        textposition="top center",
+        textfont=dict(size=10, color="#E0E0E0"),
+        hoverinfo="text",
+        showlegend=False
+    ))
+    fig_chord.update_layout(
+        height=540,
+        margin=dict(l=40, r=40, t=30, b=30),
+        plot_bgcolor="#131722",
+        paper_bgcolor="#131722",
+        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.35, 1.35]),
+        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.25, 1.25])
+    )
+    st.plotly_chart(fig_chord, use_container_width=True)
+
+    col_l1, col_l2 = st.columns(2)
+    with col_l1:
+        st.markdown("#### 🔵 MOVING TOGETHER (साथ चलने वाले)")
+        pos_links = [x for x in links if x[2] > 0]
+        if pos_links:
+            for s1, s2, v in pos_links[:12]:
+                st.markdown(f"- *{s1}* : *{s2}* ➔ {v:+.2f}")
+        else:
+            st.caption("अभी 0.45+ वाला कोई पॉजिटिव लिंक नहीं है।")
+    with col_l2:
+        st.markdown("#### 🟠 MOVING APART (उल्टी दिशा में चलने वाले)")
+        neg_links = [x for x in links if x[2] < 0]
+        if neg_links:
+            for s1, s2, v in neg_links[:12]:
+                st.markdown(f"- *{s1}* : *{s2}* ➔ {v:+.2f}")
+        else:
+            st.caption("अभी -0.45 से ज़्यादा नेगेटिव लिंक नहीं है।")
+
+    if mkt_live:
+        time.sleep(15)
+        st.rerun()
+
+render_dashboard()
