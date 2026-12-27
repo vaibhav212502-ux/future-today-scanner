@@ -88,7 +88,7 @@ FALLBACK_SECTORS = {
 }
 @st.cache_data(ttl=86400)
 def load_live_nse_sectors():
-    csv_base = "https://" + "https://niftyindices.com"
+    csv_base = "https://www.niftyindices" + ".com/IndexConstituent/"
     hdrs = {"User-Agent": "Mozilla/5.0"}
     result = dict()
     for sec in FALLBACK_SECTORS.keys():
@@ -127,7 +127,7 @@ HEADERS = {
 
 @st.cache_data(ttl=43200)
 def get_upstox_instruments():
-    u_host = "https://" + "https://upstox.com"
+    u_host = "https://assets.upstox" + ".com"
     u_path = "/market-quote/instruments/exchange/NSE.json.gz"
     r = requests.get(u_host + u_path, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
     data = json.loads(gzip.decompress(r.content).decode("utf-8"))
@@ -160,7 +160,7 @@ def build_cash_20d_profile(symbols_tuple, cash_map_items, date_str):
     end_dt = datetime.strptime(date_str, "%Y-%m-%d")
     to_date = (end_dt - timedelta(days=1)).strftime("%Y-%m-%d")
     from_date = (end_dt - timedelta(days=38)).strftime("%Y-%m-%d")
-    api_host = "https://" + "https://upstox.com"
+    api_host = "https://api.upstox" + ".com"
 
     profile = dict()
     prog = st.progress(0, text="कैश मार्केट (NSE_EQ) का 20-दिन Time-of-Day वॉल्यूम इतिहास लोड हो रहा है...")
@@ -202,7 +202,7 @@ cash_20d_profile = build_cash_20d_profile(tuple(valid_fno), tuple(cash_key_map.i
 def fetch_live_quotes(ikeys):
     out = dict()
     batch_size = 150
-    api_host = "https://" + "https://upstox.com"
+    api_host = "https://api.upstox" + ".com"
     for i in range(0, len(ikeys), batch_size):
         batch = ikeys[i:i + batch_size]
         q_str = ",".join(batch)
@@ -222,7 +222,7 @@ def fetch_live_quotes(ikeys):
 def fetch_today_intraday_cash(symbols_tuple, cash_map_items, cache_bucket):
     cash_map = dict(cash_map_items)
     intraday_map = dict()
-    api_host = "https://" + "https://upstox.com"
+    api_host = "https://api.upstox" + ".com"
     for sym in symbols_tuple:
         ikey = cash_map.get(sym)
         if not ikey:
