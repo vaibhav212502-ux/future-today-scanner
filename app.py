@@ -341,13 +341,14 @@ def render_dashboard():
         sector_stats = []
     sector_fno_clean = {}
     valid_set = set(df_live["Symbol"])
-    sectors_map = SECTORS_FNO if SECTORS_FNO else FALLBACK_SECTORS
+   sectors_map = SECTORS_FNO if (isinstance(SECTORS_FNO, dict) and len(SECTORS_FNO) > 0) else {"NIFTY": list(valid_set)}
     for sec, sym_list in sectors_map.items():
         clean_syms = [s for s in sym_list if s in valid_set]
         sector_fno_clean[sec] = clean_syms
         sub = df_live[df_live["Symbol"].isin(clean_syms)]
-        sector_stats.append({"Sector": sec, "Avg Net RVOL": round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0, "Avg % Chg": round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0, "Count": len(clean_syms)})
-    
+        avg_nr = round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0
+        avg_pc = round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0
+        sector_stats.append({"Sector": sec, "Avg Net RVOL": avg_nr, "Avg % Chg": avg_pc, "Count": len(clean_syms)})
         sec_df = pd.DataFrame(sector_stats).sort_values("Avg Net RVOL", ascending=False).reset_index(drop=True)
         st.subheader(f"📊 सभी {len(sec_df)} सेक्टर्स रैंकिंग (Today Open से Cash Net RVOL के आधार पर)")
         fig_bar = go.Figure(go.Bar(x=sec_df["Sector"], y=sec_df["Avg Net RVOL"], marker_color=["#00C853" if x >= 0 else "#FF1744" for x in sec_df["Avg Net RVOL"]], text=sec_df["Avg Net RVOL"].apply(lambda v: f"{v:+.2f}x"), textposition="outside"))
