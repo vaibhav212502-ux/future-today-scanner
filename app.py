@@ -341,7 +341,7 @@ def render_dashboard():
         sector_stats = []
     sector_fno_clean = {}
     valid_set = set(df_live["Symbol"])
-   sectors_map = SECTORS_FNO if (isinstance(SECTORS_FNO, dict) and len(SECTORS_FNO) > 0) else {"NIFTY": list(valid_set)}
+    sectors_map = SECTORS_FNO if (isinstance(SECTORS_FNO, dict) and len(SECTORS_FNO) > 0) else {"NIFTY": list(valid_set)}
     for sec, sym_list in sectors_map.items():
         clean_syms = [s for s in sym_list if s in valid_set]
         sector_fno_clean[sec] = clean_syms
