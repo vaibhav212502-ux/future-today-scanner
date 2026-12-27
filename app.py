@@ -413,7 +413,7 @@ def render_dashboard():
         if "OI Action" in df_show.columns:
             styler = styler.map(color_oi, subset=["OI Action"])
         return styler
-        if selected_slot == "🔴 LIVE (अभी तक का कुल)":
+   if selected_slot == "🔴 LIVE (अभी तक का कुल)":
         sub_sec = sub_sec.sort_values("Net RVOL", ascending=False).reset_index(drop=True)
         disp_cols = ["Symbol", "Cash Open", "Cash LTP", "% Chg (Open)", "Cash RVOL", "Net RVOL", "Weightage %", "Fut OI %", "OI Action"]
         st.markdown(f"### 📋 {selected_sector} सेक्टर के सभी {len(sub_sec)} F&O स्टॉक्स (Net RVOL के अनुसार रैंक)")
@@ -430,12 +430,10 @@ def render_dashboard():
         )
         bucket = int(time.time() // 15) if mkt_live else 0
         intraday_map = fetch_today_intraday_cash(tuple(sec_syms), tuple(cash_key_map.items()), bucket)
-
         slot_end_dt = datetime.strptime(selected_slot, "%H:%M") + timedelta(minutes=4)
         slot_end_str = slot_end_dt.strftime("%H:%M")
         prev_end_dt = datetime.strptime(selected_slot, "%H:%M") - timedelta(minutes=1)
         prev_end_str = prev_end_dt.strftime("%H:%M")
-
         slot_rows = list()
         for _, r in sub_sec.iterrows():
             sym = r["Symbol"]
@@ -445,7 +443,6 @@ def render_dashboard():
             prev_nrvol = 0.0
             c_price = r["Cash LTP"]
             c_rvol = 1.0
-
             if not cdf.empty:
                 sub_c = cdf[cdf["hhmm"] <= slot_end_str]
                 if not sub_c.empty:
@@ -456,7 +453,6 @@ def render_dashboard():
                     h_avg = get_nearest_hist_avg(cash_20d_profile.get(sym, dict()), slot_end_str)
                     c_rvol = (c_vol / h_avg) if h_avg > 0 else 1.0
                     cum_nrvol = pct_o * c_rvol
-
                 if selected_slot > "09:15":
                     sub_p = cdf[cdf["hhmm"] <= prev_end_str]
                     if not sub_p.empty:
@@ -467,50 +463,29 @@ def render_dashboard():
                         p_avg = get_nearest_hist_avg(cash_20d_profile.get(sym, dict()), prev_end_str)
                         p_rvol = (p_vol / p_avg) if p_avg > 0 else 1.0
                         prev_nrvol = p_pct * p_rvol
-
             chg_5m = cum_nrvol - prev_nrvol
             pct_now = ((c_price - c_open) / c_open * 100.0) if c_open > 0 else 0.0
-            slot_rows.append({
-                "Symbol": sym,
-                "Cash Open": c_open,
-                "Slot Price": round(c_price, 2),
-                "% Chg (Open)": round(pct_now, 2),
-                "Cash RVOL": round(c_rvol, 2),
-                "Net RVOL": round(cum_nrvol, 2),
-                "5m Net RVOL Chg": round(chg_5m, 2),
-                "Weightage %": r["Weightage %"],
-                "Fut OI %": r["Fut OI %"],
-                "OI Action": r["OI Action"]
-            })
-
+            slot_rows.append({"Symbol": sym, "Cash Open": c_open, "Slot Price": round(c_price, 2), "% Chg (Open)": round(pct_now, 2), "Cash RVOL": round(c_rvol, 2), "Net RVOL": round(cum_nrvol, 2), "5m Net RVOL Chg": round(chg_5m, 2), "Weightage %": r["Weightage %"], "Fut OI %": r["Fut OI %"], "OI Action": r["OI Action"]})
         sdf = pd.DataFrame(slot_rows)
         if radio_mode == "सिर्फ उस 5-मिनट कैंडल का बदलाव":
             sdf = sdf.sort_values("5m Net RVOL Chg", ascending=False).reset_index(drop=True)
         elif radio_mode == "09:15 से उस समय तक का कुल Net RVOL":
             sdf = sdf.sort_values("Net RVOL", ascending=False).reset_index(drop=True)
         else:
-            sdf["r1"] = sdf["Net RVOL"].rank(ascending=True)
-            sdf["r2"] = sdf["5m Net RVOL Chg"].rank(ascending=True)
-            sdf["Combo"] = sdf["r1"] + sdf["r2"]
-            sdf = sdf.sort_values(["Combo", "5m Net RVOL Chg"], ascending=[False, False]).reset_index(drop=True)
-            sdf = sdf.drop(columns=["r1", "r2", "Combo"])
-
+            sdf["Combo"] = sdf["Net RVOL"].rank(ascending=True) + sdf["5m Net RVOL Chg"].rank(ascending=True)
+            sdf = sdf.sort_values(["Combo", "5m Net RVOL Chg"], ascending=[False, False]).reset_index(drop=True).drop(columns=["Combo"])
         disp_cols = ["Symbol", "Cash Open", "Slot Price", "% Chg (Open)", "Cash RVOL", "Net RVOL", "5m Net RVOL Chg", "Weightage %", "Fut OI %", "OI Action"]
         st.dataframe(style_table(sdf[disp_cols]), use_container_width=True, height=420)
         st.divider()
-
     all_sector_syms = set()
     for s_list in sector_fno_clean.values():
         all_sector_syms.update(s_list)
-
-    other_df = df_live[~df_live["Symbol"].isin(all_sector_syms)].copy()
-    other_df = other_df.sort_values("Net RVOL", ascending=False).reset_index(drop=True)
+    other_df = df_live[~df_live["Symbol"].isin(all_sector_syms)].sort_values("Net RVOL", ascending=False).reset_index(drop=True)
     st.subheader(f"📦 अन्य F&O स्टॉक्स — जो किसी भी 23 सेक्टर में नहीं आते ({len(other_df)} स्टॉक्स)")
     other_cols = ["Symbol", "Cash Open", "Cash LTP", "% Chg (Open)", "Cash RVOL", "Net RVOL", "Fut OI %", "OI Action"]
     st.dataframe(style_table(other_df[other_cols]), use_container_width=True, height=340)
 
     st.divider()
-
     st.subheader("🕸️ Sector Correlation — साथ चलने वाले और उल्टे चलने वाले सेक्टर्स (0.45+ Strong Links)")
     c_mode1, c_mode2 = st.columns([1.2, 2.8])
     with c_mode1:
@@ -520,7 +495,6 @@ def render_dashboard():
 
     sec_names = sec_df["Sector"].tolist()
     sec_pct_map = dict(zip(sec_df["Sector"], sec_df["Avg % Chg"]))
-
     bucket_c = int(time.time() // 30) if mkt_live else 0
     rep_syms = sorted(list({sector_fno_clean[s][0] for s in sec_names if len(sector_fno_clean.get(s, list())) > 0}))
     rep_intraday = fetch_today_intraday_cash(tuple(rep_syms), tuple(cash_key_map.items()), bucket_c)
@@ -528,14 +502,10 @@ def render_dashboard():
     ret_dict = dict()
     for sec in sec_names:
         s_list = sector_fno_clean.get(sec, list())
-        if not s_list:
-            continue
-        rep = s_list[0]
-        cdf = rep_intraday.get(rep, pd.DataFrame())
-        if not cdf.empty and len(cdf) >= 10:
-            cdf_5m = cdf.iloc[::5].copy()
-            r_ser = cdf_5m["c"].pct_change().fillna(0.0).values
-            ret_dict[sec] = r_ser
+        if s_list:
+            cdf = rep_intraday.get(s_list[0], pd.DataFrame())
+            if not cdf.empty and len(cdf) >= 10:
+                ret_dict[sec] = cdf.iloc[::5]["c"].pct_change().fillna(0.0).values
 
     valid_secs = [s for s in sec_names if s in ret_dict]
     links = list()
@@ -549,61 +519,33 @@ def render_dashboard():
                     if c != "NIFTY":
                         mat[c] = mat[c].values - n_col
             corr_mat = mat.corr().fillna(0.0)
-
             for i in range(len(valid_secs)):
                 for j in range(i + 1, len(valid_secs)):
-                    s1 = valid_secs[i]
-                    s2 = valid_secs[j]
-                    val = float(corr_mat.loc[s1, s2])
+                    val = float(corr_mat.loc[valid_secs[i], valid_secs[j]])
                     if abs(val) >= min_corr and not math.isnan(val):
-                        links.append((s1, s2, round(val, 2)))
+                        links.append((valid_secs[i], valid_secs[j], round(val, 2)))
 
     links = sorted(links, key=lambda x: abs(x[2]), reverse=True)[:36]
-
     n_nodes = len(sec_names)
     angles = np.linspace(0, 2 * np.pi, n_nodes, endpoint=False)
-    node_x = np.cos(angles)
-    node_y = np.sin(angles)
-    pos_map = {sec_names[i]: (node_x[i], node_y[i], angles[i]) for i in range(n_nodes)}
+    node_x, node_y = np.cos(angles), np.sin(angles)
+    pos_map = {sec_names[i]: (node_x[i], node_y[i]) for i in range(n_nodes)}
 
     fig_chord = go.Figure()
     for s1, s2, val in links:
-        if s1 not in pos_map or s2 not in pos_map:
-            continue
-        x0, y0, _ = pos_map[s1]
-        x1, y1, _ = pos_map[s2]
-        t_vals = np.linspace(0, 1, 25)
-        bx = (1 - t_vals) * 2 * x0 + 2 * (1 - t_vals) * t_vals * 0.0 + t_vals * 2 * x1
-        by = (1 - t_vals) * 2 * y0 + 2 * (1 - t_vals) * t_vals * 0.0 + t_vals * 2 * y1
-        line_col = "rgba(41, 121, 255, 0.55)" if val > 0 else "rgba(255, 110, 64, 0.60)"
-        w_px = max(1.5, abs(val) * 6.0)
-        fig_chord.add_trace(go.Scatter(
-            x=bx, y=by, mode="lines",
-            line=dict(color=line_col, width=w_px),
-            hoverinfo="text",
-            text=f"{s1} ↔️ {s2}: {val:+.2f}",
-            showlegend=False
-        ))
+        if s1 in pos_map and s2 in pos_map:
+            x0, y0 = pos_map[s1]
+            x1, y1 = pos_map[s2]
+            t_vals = np.linspace(0, 1, 25)
+            bx = (1 - t_vals) * 2 * x0 + t_vals * 2 * x1
+            by = (1 - t_vals) * 2 * y0 + t_vals * 2 * y1
+            line_col = "rgba(41, 121, 255, 0.55)" if val > 0 else "rgba(255, 110, 64, 0.60)"
+            fig_chord.add_trace(go.Scatter(x=bx, y=by, mode="lines", line=dict(color=line_col, width=max(1.5, abs(val) * 6.0)), hoverinfo="text", text=f"{s1} ↔️ {s2}: {val:+.2f}", showlegend=False))
 
     node_labels = [f"{s} ({sec_pct_map.get(s, 0.0):+.2f}%)" for s in sec_names]
     node_colors = ["#00C853" if sec_pct_map.get(s, 0.0) >= 0 else "#FF5252" for s in sec_names]
-    fig_chord.add_trace(go.Scatter(
-        x=node_x, y=node_y, mode="markers+text",
-        marker=dict(size=14, color=node_colors, line=dict(width=1.5, color="#FFFFFF")),
-        text=node_labels,
-        textposition="top center",
-        textfont=dict(size=10, color="#E0E0E0"),
-        hoverinfo="text",
-        showlegend=False
-    ))
-    fig_chord.update_layout(
-        height=540,
-        margin=dict(l=40, r=40, t=30, b=30),
-        plot_bgcolor="#131722",
-        paper_bgcolor="#131722",
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.35, 1.35]),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.25, 1.25])
-    )
+    fig_chord.add_trace(go.Scatter(x=node_x, y=node_y, mode="markers+text", marker=dict(size=14, color=node_colors, line=dict(width=1.5, color="#FFFFFF")), text=node_labels, textposition="top center", textfont=dict(size=10, color="#E0E0E0"), hoverinfo="text", showlegend=False))
+    fig_chord.update_layout(height=540, margin=dict(l=40, r=40, t=30, b=30), plot_bgcolor="#131722", paper_bgcolor="#131722", xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.35, 1.35]), yaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.25, 1.25]))
     st.plotly_chart(fig_chord, use_container_width=True)
 
     col_l1, col_l2 = st.columns(2)
@@ -625,6 +567,10 @@ def render_dashboard():
             st.caption("अभी -0.45 से ज़्यादा नेगेटिव लिंक नहीं है।")
 
     if mkt_live:
+        time.sleep(15)
+        st.rerun()
+
+render_dashboard()
         time.sleep(15)
         st.rerun()
 
