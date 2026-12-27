@@ -478,7 +478,7 @@ else:
         st.dataframe(style_table(sdf[disp_cols]), use_container_width=True, height=420)
 st.divider()
 all_sector_syms = set()
-    for s_list in sector_fno_clean.values():
+for s_list in sector_fno_clean.values():
         all_sector_syms.update(s_list)
     other_df = df_live[~df_live["Symbol"].isin(all_sector_syms)].sort_values("Net RVOL", ascending=False).reset_index(drop=True)
     st.subheader(f"📦 अन्य F&O स्टॉक्स — जो किसी भी 23 सेक्टर में नहीं आते ({len(other_df)} स्टॉक्स)")
