@@ -413,7 +413,7 @@ def render_dashboard():
         if "OI Action" in df_show.columns:
             styler = styler.map(color_oi, subset=["OI Action"])
         return styler
-   if selected_slot == "🔴 LIVE (अभी तक का कुल)":
+if selected_slot == "🔴 LIVE (अभी तक का कुल)":
         sub_sec = sub_sec.sort_values("Net RVOL", ascending=False).reset_index(drop=True)
         disp_cols = ["Symbol", "Cash Open", "Cash LTP", "% Chg (Open)", "Cash RVOL", "Net RVOL", "Weightage %", "Fut OI %", "OI Action"]
         st.markdown(f"### 📋 {selected_sector} सेक्टर के सभी {len(sub_sec)} F&O स्टॉक्स (Net RVOL के अनुसार रैंक)")
