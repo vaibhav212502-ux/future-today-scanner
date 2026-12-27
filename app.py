@@ -340,6 +340,7 @@ def render_dashboard():
         df_live = pd.DataFrame(rows)
         sector_stats = []
     sector_fno_clean = {}
+    sector_stats = []
     valid_set = set(df_live["Symbol"])
     sec =""
     sectors_map = SECTORS_FNO if (isinstance(SECTORS_FNO, dict) and len(SECTORS_FNO) > 0) else {"NIFTY": list(valid_set)}
