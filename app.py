@@ -388,7 +388,7 @@ def render_dashboard():
             t_cur += timedelta(minutes=5)
         selected_slot = st.selectbox("⏱️ समय स्लॉट चुनें (5-मिनट कैंडल विश्लेषण):", slot_options, index=0)
 
-    def style_table(df_show):
+  def style_table(df_show):
         def color_val(val):
             if isinstance(val, (int, float)):
                 if val > 0:
@@ -408,8 +408,20 @@ def render_dashboard():
                 return "color: #FF8A80;"
             return ""
 
+        fmt_dict = {
+            "Cash Open": "₹{:.2f}",
+            "Cash LTP": "₹{:.2f}",
+            "Slot Price": "₹{:.2f}",
+            "% Chg (Open)": "{:+.2f}%",
+            "Cash RVOL": "{:.2f}x",
+            "Net RVOL": "{:+.2f}x",
+            "5m Net RVOL Chg": "{:+.2f}x",
+            "Weightage %": "{:.2f}%",
+            "Fut OI %": "{:+.2f}%"
+        }
+        active_fmt = {k: v for k, v in fmt_dict.items() if k in df_show.columns}
         num_cols = [c for c in ["% Chg (Open)", "Cash RVOL", "Net RVOL", "5m Net RVOL Chg", "Fut OI %"] if c in df_show.columns]
-        styler = df_show.style.map(color_val, subset=num_cols)
+        styler = df_show.style.format(active_fmt).map(color_val, subset=num_cols)
         if "OI Action" in df_show.columns:
             styler = styler.map(color_oi, subset=["OI Action"])
         return styler
