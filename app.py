@@ -13,7 +13,6 @@ import plotly.graph_objects as go
 
 st.set_page_config(page_title="F&O Cash-Driven Sector & Correlation Terminal", layout="wide")
 
-# --- PASSWORD LOCK ---
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
@@ -39,7 +38,6 @@ def is_market_open(now_dt):
     t = now_dt.time()
     return (t >= datetime.strptime("09:15", "%H:%M").time()) and (t <= datetime.strptime("15:30", "%H:%M").time())
 
-# --- 23 SECTORS & EXACT CONSTITUENTS ---
 NSE_INDEX_EXACT = {
     "AUTO": ["ind_niftyautolist.csv"],
     "PVT BANK": ["ind_nifty_privatebanklist.csv"],
@@ -88,10 +86,9 @@ FALLBACK_SECTORS = {
     "METAL": ["JSWSTEEL", "TATASTEEL", "HINDALCO", "VEDL", "JINDALSTEL", "ADANIENT", "NMDC", "NATIONALUM", "SAIL", "HINDZINC", "APLAPOLLO", "WELCORP"],
     "IT": ["TCS", "INFY", "HCLTECH", "WIPRO", "TECHM", "LTIM", "PERSISTENT", "COFORGE", "MPHASIS", "OFSS", "KPITTECH", "TATAELXSI", "CYIENT"]
 }
-
 @st.cache_data(ttl=86400)
 def load_live_nse_sectors():
-    csv_base = "https://niftyindices.com"
+    csv_base = "https://" + "https://niftyindices.com"
     hdrs = {"User-Agent": "Mozilla/5.0"}
     result = dict()
     for sec in FALLBACK_SECTORS.keys():
@@ -112,7 +109,6 @@ def load_live_nse_sectors():
 
 SECTORS_FNO = load_live_nse_sectors()
 
-# --- SIDEBAR CONTROLS ---
 st.sidebar.header("⚙️ सेटिंग्स और टोकन")
 access_token = st.sidebar.text_input("Upstox Analytics Token डालें:", type="password")
 
@@ -128,11 +124,12 @@ HEADERS = {
     "Accept": "application/json",
     "Authorization": f"Bearer {access_token.strip()}"
 }
-# --- UPSTOX MASTER INSTRUMENTS (CASH + NEAREST FUTURES) ---
+
 @st.cache_data(ttl=43200)
 def get_upstox_instruments():
-    url = "https://upstox.com"
-    r = requests.get(url, timeout=20)
+    u_host = "https://" + "https://upstox.com"
+    u_path = "/market-quote/instruments/exchange/NSE.json.gz"
+    r = requests.get(u_host + u_path, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
     data = json.loads(gzip.decompress(r.content).decode("utf-8"))
     df = pd.DataFrame(data)
 
@@ -157,13 +154,13 @@ except Exception as e:
     st.error(f"Upstox Instrument मास्टर लोड नहीं हो सका: {e}")
     st.stop()
 
-# --- 20-DAY TIME-OF-DAY CASH VOLUME PROFILE ---
 @st.cache_data(ttl=43200)
 def build_cash_20d_profile(symbols_tuple, cash_map_items, date_str):
     cash_map = dict(cash_map_items)
     end_dt = datetime.strptime(date_str, "%Y-%m-%d")
     to_date = (end_dt - timedelta(days=1)).strftime("%Y-%m-%d")
     from_date = (end_dt - timedelta(days=38)).strftime("%Y-%m-%d")
+    api_host = "https://" + "https://upstox.com"
 
     profile = dict()
     prog = st.progress(0, text="कैश मार्केट (NSE_EQ) का 20-दिन Time-of-Day वॉल्यूम इतिहास लोड हो रहा है...")
@@ -174,7 +171,7 @@ def build_cash_20d_profile(symbols_tuple, cash_map_items, date_str):
         if not ikey:
             continue
         enc_key = requests.utils.quote(ikey, safe="")
-        url = f"https://upstox.com{enc_key}/1minute/{to_date}/{from_date}"
+        url = api_host + f"/v2/historical-candle/{enc_key}/1minute/{to_date}/{from_date}"
         try:
             res = requests.get(url, headers=HEADERS, timeout=8)
             if res.status_code == 200:
@@ -202,14 +199,14 @@ now_ist = get_ist_now()
 today_str = now_ist.strftime("%Y-%m-%d")
 cash_20d_profile = build_cash_20d_profile(tuple(valid_fno), tuple(cash_key_map.items()), today_str)
 
-# --- LIVE QUOTES (CASH FOR PRICE/VOL + FUTURES FOR OI) ---
 def fetch_live_quotes(ikeys):
     out = dict()
     batch_size = 150
+    api_host = "https://" + "https://upstox.com"
     for i in range(0, len(ikeys), batch_size):
         batch = ikeys[i:i + batch_size]
         q_str = ",".join(batch)
-        url = f"https://upstox.com{requests.utils.quote(q_str, safe=',')}"
+        url = api_host + f"/v2/market-quote/quotes?instrument_key={requests.utils.quote(q_str, safe=',')}"
         try:
             r = requests.get(url, headers=HEADERS, timeout=10)
             if r.status_code == 200:
@@ -221,17 +218,17 @@ def fetch_live_quotes(ikeys):
             pass
     return out
 
-# --- TODAY INTRADAY 1-MIN CASH CANDLES ---
 @st.cache_data(ttl=15)
 def fetch_today_intraday_cash(symbols_tuple, cash_map_items, cache_bucket):
     cash_map = dict(cash_map_items)
     intraday_map = dict()
+    api_host = "https://" + "https://upstox.com"
     for sym in symbols_tuple:
         ikey = cash_map.get(sym)
         if not ikey:
             continue
         enc_key = requests.utils.quote(ikey, safe="")
-        url = f"https://upstox.com{enc_key}/1minute"
+        url = api_host + f"/v2/historical-candle/intraday/{enc_key}/1minute"
         try:
             r = requests.get(url, headers=HEADERS, timeout=6)
             if r.status_code == 200:
@@ -320,7 +317,7 @@ def compute_live_snapshot(freeze_ts=None):
         })
     return pd.DataFrame(rows)
     def render_dashboard():
-        mkt_live = is_market_open(now_ist)
+    mkt_live = is_market_open(now_ist)
     if mkt_live:
         st.success(f"🟢 LIVE मार्केट चालू (शुद्ध कैश + Today Open से गणना) — समय: {now_ist.strftime('%H:%M:%S')} IST")
     else:
@@ -331,7 +328,6 @@ def compute_live_snapshot(freeze_ts=None):
         st.error("लाइव डेटा प्राप्त नहीं हो सका। कृपया Upstox टोकन जांचें।")
         return
 
-    # --- 1. ALL 23 SECTORS BAR CHART ---
     sector_stats = list()
     sector_fno_clean = dict()
     for sec, sym_list in SECTORS_FNO.items():
@@ -370,7 +366,6 @@ def compute_live_snapshot(freeze_ts=None):
 
     st.divider()
 
-    # --- 2. SECTOR DRILLDOWN & 5-MIN TIME SLOT MODES ---
     col_s1, col_s2 = st.columns([1.2, 2.8])
     with col_s1:
         selected_sector = st.selectbox("🔍 सेक्टर चुनें:", sec_df["Sector"].tolist(), index=0)
@@ -507,7 +502,6 @@ def compute_live_snapshot(freeze_ts=None):
 
     st.divider()
 
-    # --- 3. OTHER F&O STOCKS (NOT IN ANY OF THE 23 SECTORS) ---
     all_sector_syms = set()
     for s_list in sector_fno_clean.values():
         all_sector_syms.update(s_list)
@@ -520,7 +514,6 @@ def compute_live_snapshot(freeze_ts=None):
 
     st.divider()
 
-    # --- 4. BOTTOM SECTION: SECTOR CORRELATION CHORD GRAPH (0.45 THRESHOLD) ---
     st.subheader("🕸️ Sector Correlation — साथ चलने वाले और उल्टे चलने वाले सेक्टर्स (0.45+ Strong Links)")
     c_mode1, c_mode2 = st.columns([1.2, 2.8])
     with c_mode1:
@@ -533,3 +526,10 @@ def compute_live_snapshot(freeze_ts=None):
 
     bucket_c = int(time.time() // 30) if mkt_live else 0
     rep_syms = sorted(list({sector_fno_clean[s][0] for s in sec_names if len(sector_fno_clean.get(s, list())) > 0}))
+    rep_intraday = fetch_today_intraday_cash(tuple(rep_syms), tuple(cash_key_map.items()), bucket_c)
+
+    ret_dict = dict()
+    for sec in sec_names:
+        s_list = sector_fno_clean.get(sec, list())
+        if not s_list:
+            continue
