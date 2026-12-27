@@ -487,3 +487,44 @@ def render_dashboard():
                         links.append((valid_secs[i], valid_secs[j], round(val, 2)))
 
     links = sorted(links, key=lambda x: abs(x[2]), reverse=True)[:36]
+    n_nodes = len(sec_names)
+    angles = np.linspace(0, 2 * np.pi, n_nodes, endpoint=False)
+    node_x, node_y = np.cos(angles), np.sin(angles)
+    pos_map = {sec_names[i]: (node_x[i], node_y[i]) for i in range(n_nodes)}
+
+    fig_chord = go.Figure()
+    for s1, s2, val in links:
+        if s1 in pos_map and s2 in pos_map:
+            x0, y0 = pos_map[s1]
+            x1, y1 = pos_map[s2]
+            t_vals = np.linspace(0, 1, 25)
+            bx = (1 - t_vals) * 2 * x0 + t_vals * 2 * x1
+            by = (1 - t_vals) * 2 * y0 + t_vals * 2 * y1
+            line_col = "rgba(41, 121, 255, 0.55)" if val > 0 else "rgba(255, 110, 64, 0.60)"
+            fig_chord.add_trace(go.Scatter(x=bx, y=by, mode="lines", line=dict(color=line_col, width=max(1.5, abs(val) * 6.0)), hoverinfo="text", text=f"{s1} ↔️ {s2}: {val:+.2f}", showlegend=False))
+
+    fig_chord.add_trace(go.Scatter(x=node_x, y=node_y, mode="markers+text", marker=dict(size=14, color=["#00C853" if sec_pct_map.get(s, 0.0) >= 0 else "#FF5252" for s in sec_names], line=dict(width=1.5, color="#FFFFFF")), text=[f"{s} ({sec_pct_map.get(s, 0.0):+.2f}%)" for s in sec_names], textposition="top center", textfont=dict(size=10, color="#E0E0E0"), hoverinfo="text", showlegend=False))
+    fig_chord.update_layout(height=540, margin=dict(l=40, r=40, t=30, b=30), plot_bgcolor="#131722", paper_bgcolor="#131722", xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.35, 1.35]), yaxis=dict(showgrid=False, zeroline=False, showticklabels=False, range=[-1.25, 1.25]))
+    st.plotly_chart(fig_chord, use_container_width=True)
+
+    col_l1, col_l2 = st.columns(2)
+    with col_l1:
+        st.markdown("#### 🔵 MOVING TOGETHER (साथ चलने वाले)")
+        pos_links = [x for x in links if x[2] > 0]
+        for s1, s2, v in pos_links[:12]:
+            st.markdown(f"- *{s1}* : *{s2}* ➔ {v:+.2f}")
+        if not pos_links:
+            st.caption("अभी 0.45+ वाला कोई पॉजिटिव लिंक नहीं है।")
+    with col_l2:
+        st.markdown("#### 🟠 MOVING APART (उल्टी दिशा में चलने वाले)")
+        neg_links = [x for x in links if x[2] < 0]
+        for s1, s2, v in neg_links[:12]:
+            st.markdown(f"- *{s1}* : *{s2}* ➔ {v:+.2f}")
+        if not neg_links:
+            st.caption("अभी -0.45 से ज़्यादा नेगेटिव लिंक नहीं है।")
+
+    if mkt_live:
+        time.sleep(15)
+        st.rerun()
+
+render_dashboard()
