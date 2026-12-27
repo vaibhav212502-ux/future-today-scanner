@@ -365,7 +365,7 @@ def render_dashboard():
     )
     st.plotly_chart(fig_bar, use_container_width=True)
     st.divider()
-      col_s1, col_s2 = st.columns([1.2, 2.8])
+    col_s1, col_s2 = st.columns([1.2, 2.8])
     with col_s1:
         selected_sector = st.selectbox("🔍 सेक्टर चुनें:", sec_df["Sector"].tolist(), index=0)
 
