@@ -337,14 +337,14 @@ def render_dashboard():
             fut_oi_pct = ((curr_oi - prev_oi) / prev_oi * 100.0) if prev_oi > 0 else 0.0
             oi_action = "Long Buildup" if (pct_from_open > 0 and fut_oi_pct > 0) else ("Short Covering" if pct_from_open > 0 else ("Short Buildup" if (pct_from_open < 0 and fut_oi_pct > 0) else ("Long Unwinding" if pct_from_open < 0 else "Neutral")))
             rows.append({"Symbol": sym, "Cash Open": round(cash_open, 2), "Cash LTP": round(cash_ltp, 2), "% Chg (Open)": round(pct_from_open, 2), "Cash RVOL": round(cash_rvol, 2), "Net RVOL": round(net_rvol, 2), "Fut OI %": round(fut_oi_pct, 2), "OI Action": oi_action, "_turnover": cash_ltp * cash_vol})
-        df_live = pd.DataFrame(rows)
-        sector_stats = []
-    sector_fno_clean = {}
-    valid_set = set(df_live["Symbol"])
-    for sec, sym_list in SECTORS_FNO.items():
-        clean_syms = [s for s in sym_list if s in valid_set]
-        sector_fno_clean[sec] = clean_syms
-        sub = df_live[df_live["Symbol"].isin(clean_syms)]
+    df_live = pd.DataFrame(rows)
+    sector_stats = []
+sector_fno_clean = {}
+valid_set = set(df_live["Symbol"])
+for sec, sym_list in SECTORS_FNO.items():
+    clean_syms = [s for s in sym_list if s in valid_set]
+    sector_fno_clean[sec] = clean_syms
+    sub = df_live[df_live["Symbol"].isin(clean_syms)]
         sector_stats.append({"Sector": sec, "Avg Net RVOL": round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0, "Avg % Chg": round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0, "Count": len(clean_syms)})
 
     sec_df = pd.DataFrame(sector_stats).sort_values("Avg Net RVOL", ascending=False).reset_index(drop=True)
