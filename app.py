@@ -345,7 +345,7 @@ for sec, sym_list in SECTORS_FNO.items():
     clean_syms = [s for s in sym_list if s in valid_set]
     sector_fno_clean[sec] = clean_syms
     sub = df_live[df_live["Symbol"].isin(clean_syms)]
-        sector_stats.append({"Sector": sec, "Avg Net RVOL": round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0, "Avg % Chg": round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0, "Count": len(clean_syms)})
+    sector_stats.append({"Sector": sec, "Avg Net RVOL": round(float(sub["Net RVOL"].mean()), 2) if not sub.empty else 0.0, "Avg % Chg": round(float(sub["% Chg (Open)"].mean()), 2) if not sub.empty else 0.0, "Count": len(clean_syms)})
 
     sec_df = pd.DataFrame(sector_stats).sort_values("Avg Net RVOL", ascending=False).reset_index(drop=True)
     st.subheader(f"📊 सभी {len(sec_df)} सेक्टर्स रैंकिंग (Today Open से Cash Net RVOL के आधार पर)")
