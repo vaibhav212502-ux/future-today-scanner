@@ -373,7 +373,7 @@ def render_dashboard():
             while t_cur <= datetime.strptime("15:25", "%H:%M"):
                 slot_options.append(t_cur.strftime("%H:%M"))
                 t_cur += timedelta(minutes=5)
-            selected_slot = st.selectbox("⏱️ समय स्लॉट चुनें (5-मिनट कैंडल विश्लेषण):", slot_options, index=0)
+            selected_slot = st.selectbox("⏱️ समय स्लॉट चुनें (5-मिनट कैंडल विश्लेषण):", slot_options, index=0,key="main_slot_select")
     
         def style_table(df_show):
             def color_val(val):
