@@ -418,7 +418,7 @@ if selected_slot == "🔴 LIVE (अभी तक का कुल)":
         disp_cols = ["Symbol", "Cash Open", "Cash LTP", "% Chg (Open)", "Cash RVOL", "Net RVOL", "Weightage %", "Fut OI %", "OI Action"]
         st.markdown(f"### 📋 {selected_sector} सेक्टर के सभी {len(sub_sec)} F&O स्टॉक्स (Net RVOL के अनुसार रैंक)")
         st.dataframe(style_table(sub_sec[disp_cols]), use_container_width=True, height=420)
-    else:
+else:
         radio_mode = st.radio(
             "📊 5-मिनट कैंडल मोड चुनें:",
             [
